@@ -28,6 +28,8 @@ test.beforeEach(async ({ page, request }) => {
     await route.fulfill({ response, body });
   });
 });
+// The page may still be asking for news as a test ends.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
 /** Opens a page at a moment, with a server that agrees what time it is. */
 async function openAt(page: Page, path: string, time: string, serverTime = time): Promise<void> {

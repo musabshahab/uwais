@@ -31,7 +31,10 @@ async function cleanUp(request: APIRequestContext, baseURL: string): Promise<voi
     await request.post("/admin/api/undo", { headers: { origin: baseURL }, data: { id: latest.id } });
   }
 }
-test.afterEach(({ request, baseURL }) => cleanUp(request, baseURL!));
+test.afterEach(async ({ page, request, baseURL }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await cleanUp(request, baseURL!);
+});
 
 async function importJanuary(page: Page): Promise<void> {
   await page.setInputFiles("#file", csv(JANUARY.map((d) => line(d))));
