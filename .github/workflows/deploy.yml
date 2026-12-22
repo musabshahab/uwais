@@ -36,8 +36,28 @@ jobs:
       - name: Validate the build for Cloudflare
         run: npx cf deploy --prebuilt --dry-run
 
+  # The pages themselves, opened in a browser with a local server and database. No key is needed or given.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CF_SEND_TELEMETRY: "false"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run db:local
+      - run: npm run load -- seed/2026-12.csv seed/2027.csv
+      - run: npm run e2e
+
   deploy:
-    needs: check
+    needs: [check, browser]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15

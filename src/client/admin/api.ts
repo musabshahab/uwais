@@ -44,7 +44,7 @@ async function call<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, 
     response = await fetch(`/admin/api/${path}`, { method, headers, cache: "no-store", redirect: "manual", body: body ? JSON.stringify(body) : null });
   } catch {
     if (!navigator.onLine) throw new Refused("This device is offline, so nothing was saved. Connect to the internet and try again.");
-    // The answer may have been lost after the save, so this can't say that nothing was saved. Saving twice does no harm.
+    // The answer may have been lost after the save, so this can't say that nothing was saved. Saving twice does no harm, not even a new announcement.
     throw new Refused("The website can’t be reached just now. What you typed is still here. Try again in a minute.");
   }
   // Cloudflare Access answers an expired sign-in with a redirect or a page of its own, never with JSON.

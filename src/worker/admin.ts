@@ -4,12 +4,14 @@ import { MAX_NOTICE, type Notice, type Site } from "../shared/site.ts";
 import { FIELDS, addDays, isRealDate, pack, type DayPatch } from "../shared/times.ts";
 import { signedIn } from "./access.ts";
 import { adminPage } from "./pages.ts";
-import { deleteNotice, readChanges, readDays, readNotices, readSite, readVersion, saveNotice, savePlan, saveSite, undoChange } from "./db.ts";
+import { deleteNotice, inTurn, readChanges, readDays, readNotices, readSite, readVersion, saveNotice, saveStatements, siteStatements, undoChange } from "./db.ts";
 
 type App = { Bindings: Env; Variables: { who: string } };
 
 const MAX_BODY = 1_000_000;
 const MAX_DAYS = 1500;
+/** What someone is told whose save kept being overtaken by others. */
+const BUSY = "Other people are saving at this moment, so nothing was saved. Try again.";
 
 export const admin = new Hono<App>({ strict: false });
 
@@ -47,11 +49,16 @@ admin.post("/api/days", async (c) => {
   if (!patches.length) return c.json({ error: "There is nothing to save." }, 400);
   const dates = patches.map((p) => p.date).sort();
   // A day either side, so the first and last days are checked against their neighbours.
-  const existing = await readDays(c.env.DB, addDays(dates[0]!, -1), addDays(dates.at(-1)!, 1));
-  const result = plan(existing, patches);
-  const errors = result.problems.filter((p) => p.level === "error");
+  const from = addDays(dates[0]!, -1), to = addDays(dates.at(-1)!, 1);
+  const done = await inTurn(c.env.DB, async (save) => {
+    const existing = await readDays(c.env.DB, from, to), result = plan(existing, patches);
+    const errors = result.problems.filter((p) => p.level === "error");
+    if (result.rows.length && !errors.length) await save(saveStatements(result, existing, c.get("who"), text(body.what, 120) || "Times changed", new Date()));
+    return { result, errors };
+  });
+  if (!done) return c.json({ error: BUSY }, 409);
+  const { result, errors } = done;
   if (errors.length) return c.json({ error: "Some of these times can’t be right, so nothing was saved.", problems: errors.slice(0, 50) }, 422);
-  if (result.rows.length) await savePlan(c.env.DB, result, existing, c.get("who"), text(body.what, 120) || "Times changed");
   return c.json({ added: result.added.length, changed: result.changed.length, same: result.same.length });
 });
 
@@ -59,25 +66,29 @@ admin.post("/api/undo", async (c) => {
   const body = await c.req.json<{ id?: unknown }>().catch(() => null);
   if (typeof body?.id !== "number") return c.json({ error: "Which change?" }, 400);
   const done = await undoChange(c.env.DB, body.id);
+  if (done === null) return c.json({ error: BUSY }, 409);
   return done ? c.json({ ok: true }) : c.json({ error: "There has been another change since. Reload the page to see it." }, 409);
 });
 
 admin.put("/api/site", async (c) => {
   const sent = await c.req.json<Partial<Record<keyof Site, unknown>>>().catch(() => null);
   if (!sent) return c.json({ error: "Those details couldn’t be read." }, 400);
-  // The page sends only what was changed on it, so that two people can each change something.
-  const b = { ...(await readSite(c.env.DB)), ...sent }, name = text(b.name, 60);
-  if (!name) return c.json({ error: "The mosque needs a name." }, 400);
-  const site: Site = {
-    name,
-    address: text(b.address, 200),
-    phone: text(b.phone, 40),
-    email: text(b.email, 120),
-    hijriShift: whole(b.hijriShift, -2, 2, 0),
-    quiet: whole(b.quiet, 0, 60, 2),
-  };
-  await saveSite(c.env.DB, site);
-  return c.json(site);
+  const saved = await inTurn(c.env.DB, async (save) => {
+    // The page sends only what was changed on it, so that two people can each change something.
+    const b = { ...(await readSite(c.env.DB)), ...sent };
+    const site: Site = {
+      name: text(b.name, 60),
+      address: text(b.address, 200),
+      phone: text(b.phone, 40),
+      email: text(b.email, 120),
+      hijriShift: whole(b.hijriShift, -2, 2, 0),
+      quiet: whole(b.quiet, 0, 60, 2),
+    };
+    if (site.name) await save(siteStatements(site));
+    return site;
+  });
+  if (!saved) return c.json({ error: BUSY }, 409);
+  return saved.name ? c.json(saved) : c.json({ error: "The site needs a name." }, 400);
 });
 
 type Sent = Record<string, unknown> | null;

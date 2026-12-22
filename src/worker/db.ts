@@ -61,6 +61,29 @@ function upsert(days: DayTuple[]): Statement {
   };
 }
 
+/** Fails the whole batch when anything has been saved since `version` was read, because a setting can't be NULL. */
+const UNCHANGED = "UPDATE settings SET value = CASE WHEN value = ? THEN value END WHERE key = 'version'";
+const wasOvertaken = (error: unknown): boolean => error instanceof Error && error.message.includes("NOT NULL constraint failed: settings.value");
+
+/** How often a save starts again before it gives up. Every time, someone else's save has gone through. */
+const TURNS = 6;
+
+/**
+ * For a save that depends on what it has just read. If someone else saves in between, nothing is written and `work`
+ * runs again from the start, or one of the two saves would be lost without a word. Null when it never got its turn.
+ */
+export async function inTurn<T>(db: D1Database, work: (save: (statements: Statement[]) => Promise<void>) => Promise<T>): Promise<T | null> {
+  for (let turn = 0; turn < TURNS; turn++) {
+    const version = String(await readVersion(db));
+    try {
+      return await work(async (statements) => void (await db.batch([db.prepare(UNCHANGED).bind(version), ...statements.map((s) => run(db, s))])));
+    } catch (error) {
+      if (!wasOvertaken(error)) throw error;
+    }
+  }
+  return null;
+}
+
 /** The days as they were: a day that did not exist is just its date. */
 type Before = (DayTuple | [string])[];
 
@@ -82,10 +105,6 @@ export function saveStatements(plan: Plan, existing: ReadonlyMap<string, DayRow>
   ];
 }
 
-export async function savePlan(db: D1Database, plan: Plan, existing: ReadonlyMap<string, DayRow>, who: string, what: string): Promise<void> {
-  await db.batch(saveStatements(plan, existing, who, what, new Date()).map((s) => run(db, s)));
-}
-
 export interface Change {
   id: number;
   at: string;
@@ -102,33 +121,37 @@ export async function readChanges(db: D1Database): Promise<Change[]> {
 }
 
 /** Puts the days back as they were before the latest change. False when `id` is no longer the latest. */
-export async function undoChange(db: D1Database, id: number): Promise<boolean> {
-  const latest = await db.prepare("SELECT id, before FROM changes WHERE undone_at IS NULL ORDER BY id DESC LIMIT 1").first<{ id: number; before: string }>();
-  if (!latest || latest.id !== id) return false;
-  const before = JSON.parse(latest.before) as Before;
-  const were = before.filter((t): t is DayTuple => t.length > 1), gone = before.filter((t) => t.length === 1).map((t) => t[0]);
-  await db.batch([
-    ...(were.length ? [run(db, upsert(were))] : []),
-    ...(gone.length ? [db.prepare("DELETE FROM days WHERE date IN (SELECT value FROM json_each(?))").bind(JSON.stringify(gone))] : []),
-    db.prepare("UPDATE changes SET undone_at = ? WHERE id = ?").bind(new Date().toISOString(), id),
-    run(db, BUMP),
-  ]);
-  return true;
+export async function undoChange(db: D1Database, id: number): Promise<boolean | null> {
+  return inTurn(db, async (save) => {
+    const latest = await db.prepare("SELECT id, before FROM changes WHERE undone_at IS NULL ORDER BY id DESC LIMIT 1").first<{ id: number; before: string }>();
+    if (!latest || latest.id !== id) return false;
+    const before = JSON.parse(latest.before) as Before;
+    const were = before.filter((t): t is DayTuple => t.length > 1), gone = before.filter((t) => t.length === 1).map((t) => t[0]);
+    await save([
+      ...(were.length ? [upsert(were)] : []),
+      ...(gone.length ? [{ sql: "DELETE FROM days WHERE date IN (SELECT value FROM json_each(?))", params: [JSON.stringify(gone)] }] : []),
+      { sql: "UPDATE changes SET undone_at = ? WHERE id = ?", params: [new Date().toISOString(), id] },
+      BUMP,
+    ]);
+    return true;
+  });
 }
 
-export async function saveSite(db: D1Database, site: Site): Promise<void> {
-  await db.batch([
-    db.prepare("INSERT INTO settings (key, value) VALUES ('site', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").bind(JSON.stringify(site)),
-    run(db, BUMP),
-  ]);
-}
+export const siteStatements = (site: Site): Statement[] => [
+  { sql: "INSERT INTO settings (key, value) VALUES ('site', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", params: [JSON.stringify(site)] },
+  BUMP,
+];
 
-/** False when the announcement to change is no longer there. */
+/**
+ * False when the announcement to change is no longer there. Adding one that is there already, word for word, adds
+ * nothing: that is someone trying again because the answer to the first time got lost.
+ */
 export async function saveNotice(db: D1Database, n: Omit<Notice, "id"> & { id: number | null }): Promise<boolean> {
   const values = [n.label, n.title, n.body, n.tv, n.sky, n.from, n.until];
   const [done] = await db.batch([
     n.id == null
-      ? db.prepare("INSERT INTO notices (label, title, body, tv, sky, show_from, show_until) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(...values)
+      ? db.prepare("INSERT INTO notices (label, title, body, tv, sky, show_from, show_until) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE NOT EXISTS (SELECT 1 FROM notices " +
+        "WHERE label = ?1 AND title = ?2 AND body = ?3 AND tv = ?4 AND sky = ?5 AND show_from IS ?6 AND show_until IS ?7)").bind(...values)
       : db.prepare("UPDATE notices SET label = ?, title = ?, body = ?, tv = ?, sky = ?, show_from = ?, show_until = ? WHERE id = ?").bind(...values, n.id),
     run(db, BUMP),
   ]);

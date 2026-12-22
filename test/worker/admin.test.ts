@@ -124,6 +124,54 @@ describe("saving days", () => {
   });
 });
 
+describe("two people saving at the same moment", () => {
+  test("both changes to one day are kept", async () => {
+    await save([dayRow(MONDAY)]);
+    await Promise.all([save([{ date: MONDAY, asr_jamaat: 860 }]), save([{ date: MONDAY, isha_jamaat: 1085 }]), save([{ date: MONDAY, fajr_jamaat: 425 }])]);
+    const { days, changes } = await state();
+    expect(days).toEqual([pack(dayRow(MONDAY, { asr_jamaat: 860, isha_jamaat: 1085, fajr_jamaat: 425 }))]);
+    expect(changes).toHaveLength(4);
+    // Each change knows the day as the one before it left it, so undoing steps back cleanly.
+    for (const { id } of changes.slice(0, 3)) expect((await undo(id)).status).toBe(200);
+    expect((await state()).days).toEqual([pack(dayRow(MONDAY))]);
+  });
+
+  test("a save that is wrong next to the other one is refused", async () => {
+    await save([dayRow(MONDAY)]);
+    // Each is right by itself, but Asr can't begin after Maghrib.
+    const answers = await Promise.all([{ asr: 936 }, { maghrib: 930 }].map((times) => send("POST", "/admin/api/days", { patches: [{ date: MONDAY, ...times }] })));
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 422]);
+  });
+
+  test("an undo doesn't put old times over a new change", async () => {
+    await save([dayRow(MONDAY)]);
+    await save([{ date: MONDAY, asr_jamaat: 860 }]);
+    const [undone] = await Promise.all([undo(await latest()), save([{ date: MONDAY, isha_jamaat: 1085 }])]);
+    expect((await state()).days).toEqual([pack(dayRow(MONDAY, { isha_jamaat: 1085, ...(undone.status === 200 ? {} : { asr_jamaat: 860 }) }))]);
+  });
+
+  test("different details are all kept", async () => {
+    await Promise.all([{ address: "1 High Street" }, { phone: "0123 456" }, { quiet: 5 }].map((news) => send("PUT", "/admin/api/site", news)));
+    expect((await state()).site).toMatchObject({ address: "1 High Street", phone: "0123 456", quiet: 5 });
+  });
+
+  test("someone who never gets a turn is told that nothing was saved", async () => {
+    await save([dayRow(MONDAY)]);
+    // Every time this save has read the days, somebody else saves something.
+    const batch = env.DB.batch.bind(env.DB);
+    const overtaken = vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+      await env.DB.prepare("UPDATE settings SET value = CAST(value AS INTEGER) + 1 WHERE key = 'version'").run();
+      return batch(statements);
+    });
+    const before = (await state()).days, response = await send("POST", "/admin/api/days", { patches: [{ date: MONDAY, asr_jamaat: 860 }] });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "Other people are saving at this moment, so nothing was saved. Try again." });
+    expect(overtaken).toHaveBeenCalled();
+    overtaken.mockRestore();
+    expect((await state()).days).toEqual(before);
+  });
+});
+
 describe("undo", () => {
   test("puts the days back as they were", async () => {
     await save(daysFrom(MONDAY, 2));
@@ -261,6 +309,17 @@ describe("announcements", () => {
     const response = await changesNothing(() => send("POST", "/admin/api/notices", body));
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: expect.any(String) });
+  });
+
+  test("added twice, because the first answer got lost, are there once", async () => {
+    const plain = { title: "Eid prayer" };
+    for (const notice of [EID, EID, plain, plain]) expect((await send("POST", "/admin/api/notices", notice)).status).toBe(200);
+    expect((await state()).notices).toHaveLength(2);
+    // Any difference makes it another announcement.
+    for (const changes of [{ label: "Saturday" }, { body: "In the hall." }, { tv: "" }, { sky: "night" }, { from: "2027-03-01" }, { until: "2027-03-10" }]) {
+      await send("POST", "/admin/api/notices", { ...EID, ...changes });
+    }
+    expect((await state()).notices).toHaveLength(8);
   });
 
   test("may run for a single day, and an unknown sky becomes the day sky", async () => {

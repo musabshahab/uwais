@@ -273,6 +273,57 @@ test("writes, changes and deletes an announcement", async ({ page }) => {
   await expect(item).toHaveCount(0);
 });
 
+/** Takes away the announcements of a test, however it ended. */
+async function removeNotices(request: APIRequestContext, baseURL: string, title: string): Promise<void> {
+  const { notices } = (await (await request.get("/admin/api/state")).json()) as { notices: { id: number; title: string }[] };
+  for (const { id } of notices.filter((n) => n.title === title)) await request.delete(`/admin/api/notices/${id}`, { headers: { origin: baseURL } });
+}
+
+test("an announcement whose answer got lost is there once after trying again", async ({ page, request, baseURL }) => {
+  const title = `Lost ${MARK}`;
+  try {
+    await open(page, "#announcements");
+    await page.getByRole("button", { name: "Write an announcement" }).click();
+    await page.getByLabel("Title", { exact: true }).fill(title);
+    await page.getByLabel("First day to show it").fill(iso(5));
+    await page.route("**/admin/api/notices", async (route) => {
+      await route.fetch();
+      await route.abort();
+    });
+    await page.getByRole("button", { name: "Add this announcement" }).click();
+    await expect(page.locator("#form-note")).toContainText("What you typed is still here. Try again in a minute.");
+    await page.unroute("**/admin/api/notices");
+    await page.getByRole("button", { name: "Add this announcement" }).click();
+    await expect(page.locator("#notice-note")).toContainText(`Saved “${title}”.`);
+    await expect(page.locator("#notice-list li", { hasText: title })).toHaveCount(1);
+  } finally {
+    await removeNotices(request, baseURL!, title);
+  }
+});
+
+test("says that an announcement is saved, or deleted, even when the list can’t be read again", async ({ page, request, baseURL }) => {
+  const title = `Unread ${MARK}`, said = page.locator("#notice-note");
+  try {
+    await open(page, "#announcements");
+    await page.getByRole("button", { name: "Write an announcement" }).click();
+    await page.getByLabel("Title", { exact: true }).fill(title);
+    await page.getByLabel("First day to show it").fill(iso(5));
+    await page.route("**/admin/api/state", (route) => route.abort());
+    await page.getByRole("button", { name: "Add this announcement" }).click();
+    await expect(said).toContainText(`Saved “${title}”. It will show from 5 January ${YEAR}. The list below couldn’t be read again`);
+
+    await page.unroute("**/admin/api/state");
+    await page.reload();
+    const item = page.locator("#notice-list li", { hasText: title });
+    await page.route("**/admin/api/state", (route) => route.abort());
+    await item.getByRole("button", { name: /^Delete/ }).click();
+    await item.getByRole("button", { name: "Delete it" }).click();
+    await expect(said).toContainText(`Deleted “${title}”. The list below couldn’t be read again`);
+  } finally {
+    await removeNotices(request, baseURL!, title);
+  }
+});
+
 test("changes the mosque details and puts them back", async ({ page }) => {
   await open(page, "#details");
   const quiet = page.getByLabel("Minutes to ask for silence"), minutes = await quiet.inputValue();

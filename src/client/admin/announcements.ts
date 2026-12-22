@@ -3,7 +3,7 @@
 import { escape } from "../../shared/html.ts";
 import { MAX_NOTICE, type Notice, type NoticeSky } from "../../shared/site.ts";
 import { $ } from "../dom.ts";
-import { deleteNotice, saveNotice } from "./api.ts";
+import { deleteNotice, saveNotice, SignedOut } from "./api.ts";
 import { field } from "./field.ts";
 import { ask, busy, fail, guard, note } from "./notes.ts";
 import { dateOf, today } from "./say.ts";
@@ -60,12 +60,25 @@ async function remove(button: HTMLButtonElement, id: number): Promise<void> {
   try {
     await busy(button, "Deleting", () => deleteNotice(id));
     if (editing === id) closeForm();
-    await load();
-    note($("notice-note"), `Deleted “${notice.title}”.`);
-    $("new-notice").focus();
+    await showSaved(`Deleted “${notice.title}”.`);
   } catch (error) {
     fail($("notice-note"), error);
   }
+}
+
+/** Reads the list again and says what was done. By now it is done, even if the list can't be read, and nobody should do it a second time. */
+async function showSaved(done: string): Promise<void> {
+  const place = $("notice-note");
+  try {
+    await load();
+    note(place, done);
+  } catch (error) {
+    fail(place, error);
+    note(place, `${done} The list below couldn’t be read again, so reload the page to see the change.`, "wrong");
+    // That has shown the way back in, and put the focus there.
+    if (error instanceof SignedOut) return;
+  }
+  $("new-notice").focus();
 }
 
 /* ---------- the form ---------- */
@@ -155,12 +168,11 @@ async function save(button: HTMLButtonElement): Promise<void> {
   note(place, "");
   try {
     await busy(button, "Saving", () => saveNotice(id, notice));
-    closeForm();
-    await load();
-    const now = today();
-    note($("notice-note"), notice.until && notice.until < now ? `Saved “${notice.title}”. Its last day has passed, so it isn’t showing.` : notice.from && notice.from > now ? `Saved “${notice.title}”. It will show from ${dateOf(notice.from)}.` : `Saved “${notice.title}”. It is on the website and the TV now.`);
-    $("new-notice").focus();
   } catch (error) {
-    fail(place, error);
+    return fail(place, error);
   }
+  closeForm();
+  const now = today();
+  await showSaved(`Saved “${notice.title}”. ${notice.until && notice.until < now ? "Its last day has passed, so it isn’t showing."
+    : notice.from && notice.from > now ? `It will show from ${dateOf(notice.from)}.` : "It is on the website and the TV now."}`);
 }

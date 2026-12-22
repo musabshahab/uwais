@@ -1,17 +1,39 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
+import type { DayTuple } from "../src/shared/times.ts";
 
 /* These read the timetable in the local database: run `npm run load -- seed/2026-12.csv seed/2027.csv` first.
    The browser is set to Tokyo (playwright.config.ts), so any time that ignored the UK clock would show. */
+
+/** The days of the seed files. */
+let timetable: DayTuple[] = [];
+
+/** Lets the server answer, with these changes to what it says. */
+async function answer(route: Route, changes: (times: { version: number; days?: DayTuple[] }) => object | Promise<object>, url?: string): Promise<void> {
+  const times = await (await route.fetch(url ? { url } : {})).json();
+  // Only a full answer has days in it.
+  if (times.days) times.days = timetable;
+  await route.fulfill({ json: { ...times, ...(await changes(times)) } });
+}
+
+// The server sends only the months around its own today, but these tests open pages at moments in 2027, whenever they
+// run. So every page and every answer gets the whole timetable, or they would start to fail in the spring of 2027.
+test.beforeEach(async ({ page, request }) => {
+  const { days } = (await (await request.get("/admin/api/state")).json()) as { days: DayTuple[] };
+  timetable = days.filter(([date]) => date >= "2026-12-22" && date <= "2027-12-31");
+  expect(timetable, "days in the local database: see the top of this file").toHaveLength(375);
+  await page.route(/\/api\/times/, (route) => answer(route, () => ({})));
+  await page.route(({ pathname }) => ["/", "/timetable", "/tv"].includes(pathname), async (route) => {
+    const response = await route.fetch(), html = await response.text();
+    const body = html.replace(/(?<=<script type="application\/json" id="data">).*?(?=<\/script>)/s, (data) => JSON.stringify({ ...JSON.parse(data), days: timetable }).replace(/</g, "\\u003c"));
+    await route.fulfill({ response, body });
+  });
+});
 
 /** Opens a page at a moment, with a server that agrees what time it is. */
 async function openAt(page: Page, path: string, time: string, serverTime = time): Promise<void> {
   await page.clock.install({ time: new Date(time) });
   const ahead = Date.parse(serverTime) - Date.parse(time);
-  await page.route("**/api/times*", async (route) => {
-    const now = (await page.evaluate(() => Date.now())) + ahead;
-    const response = await route.fetch();
-    await route.fulfill({ json: { ...(await response.json()), now } });
-  });
+  await page.route("**/api/times*", (route) => answer(route, async () => ({ now: (await page.evaluate(() => Date.now())) + ahead })));
   const answered = page.waitForResponse("**/api/times*");
   await page.goto(path);
   await answered;
@@ -59,10 +81,7 @@ test("a TV whose own clock is wrong still shows the right time", async ({ page }
 test("a TV that puts its own clock right asks again at once", async ({ page }) => {
   await openAt(page, "/tv", "2027-01-14T13:37:00Z", "2027-01-14T16:05:00Z");
   await page.unroute("**/api/times*");
-  await page.route("**/api/times*", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ json: { ...(await response.json()), now: Date.parse("2027-01-14T16:06:00Z") } });
-  });
+  await page.route("**/api/times*", (route) => answer(route, () => ({ now: Date.parse("2027-01-14T16:06:00Z") })));
   const answered = page.waitForResponse("**/api/times*");
   await page.clock.setSystemTime("2027-01-14T16:06:00Z");
   await page.clock.runFor(1000);
@@ -118,14 +137,13 @@ test("a TV in full screen stays there when the page loads again", async ({ page 
 test("an open page shows a new announcement and a changed jamaat", async ({ page }) => {
   await openAt(page, "/", "2027-01-14T11:00:00Z");
   await page.unroute("**/api/times*");
-  await page.route("**/api/times*", async (route) => {
-    const news = await (await route.fetch({ url: route.request().url().replace(/\?.*/, "") })).json();
+  await page.route("**/api/times*", (route) => answer(route, ({ version }) => {
     // The tenth value of a day is the Asr Jama’ah.
-    for (const day of news.days) if (day[0] === "2027-01-14") day[9] = 14 * 60 + 20;
+    const days = timetable.map((day) => (day[0] === "2027-01-14" ? day.with(9, 14 * 60 + 20) : day));
     const notice = { id: 1, label: "Tonight", title: "Community dinner", body: "All are welcome.", tv: "", sky: "day", from: null, until: null };
     const plain = { ...notice, id: 2, label: "", title: "Weekend class" };
-    await route.fulfill({ json: { ...news, version: news.version + 1, notices: [notice, plain], now: Date.parse("2027-01-14T11:10:00Z") } });
-  });
+    return { version: version + 1, days, notices: [notice, plain], now: Date.parse("2027-01-14T11:10:00Z") };
+  }, new URL("/api/times", page.url()).href));
   await page.clock.fastForward("10:00");
   await expect(page.locator("#below").getByRole("heading", { name: "Community dinner" })).toBeVisible();
   await expect(page.locator('.ja[data-i="3"]')).toHaveText("2:20");
@@ -177,7 +195,9 @@ test("the sun can be moved, and goes back to now", async ({ page }) => {
 test("a moved sun goes back to now by itself, so that nobody finds an old countdown later", async ({ page }) => {
   await openAt(page, "/", "2027-01-14T11:00:00Z");
   await page.getByRole("button", { name: "Asr" }).click();
-  await page.clock.runFor(30_000);
+  await page.clock.runFor(1500);
+  await page.clock.fastForward(30_000);
+  await page.clock.runFor(1000);
   await expect(page.locator("#at")).toHaveText("1:52 pm");
   await page.clock.fastForward("24:00:00");
   await page.clock.runFor(3000);

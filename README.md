@@ -49,4 +49,4 @@ npm run build                                       # type checks and builds
 
 ## Going live
 
-A push to `main` runs `.github/workflows/deploy.yml`, which tests, updates the database's tables and deploys. The database never loses times to a deploy.
+A push to `main` runs `.github/workflows/deploy.yml`, which runs all the tests, the browser tests too, updates the database's tables and deploys. Pull requests run the same tests. The database never loses times to a deploy.

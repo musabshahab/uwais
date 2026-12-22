@@ -1,6 +1,9 @@
 /* The sky, the land and the times. Shared by Today and the TV screen, which run on very different browsers:
    anything a 2020 television does not know (clamp, min, svh, inset) has to be repeated plainly in tv.css. */
 
+/* The file is the one from @fontsource-variable/ysabeau-office without its HVAR table. With it, Chromium 68 can give
+   every letter the same tiny width and print them on top of each other. Without it, browsers take the same widths
+   from the letters themselves. test/unit/font.test.ts checks that it stays out. */
 @font-face {
   font-family: "Ysabeau Office";
   src: url("../fonts/ysabeau-office-latin.woff2") format("woff2");
