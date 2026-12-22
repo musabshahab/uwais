@@ -220,7 +220,7 @@ test("the month moves on to a new day, and to a new month", async ({ page }) => 
 });
 
 test("another day can be opened from the month", async ({ page }) => {
-  await page.goto("/timetable?month=2027-03");
+  await openAt(page, "/timetable?month=2027-03", "2027-01-14T11:00:00Z");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("March 2027");
   await expect(page.locator(".day-row")).toHaveCount(31);
   await page.getByRole("link", { name: /^Sun 28/ }).click();

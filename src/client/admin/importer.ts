@@ -10,8 +10,8 @@ import { groupProblems } from "./edits.ts";
 import { edits, showMonthOf } from "./hand.ts";
 import { busy, fail, guard, note } from "./notes.ts";
 import { answer, MOST_DAYS, openSheet, outcome, toSend, unanswered, type Clash, type OpenSheet, type Outcome, type Settled } from "./reading.ts";
-import { count, dateOf, days, list, span, today, where } from "./say.ts";
-import { load, loadAfter, onLoad, store } from "./store.ts";
+import { count, dateOf, days, list, savedDays, span, today, where } from "./say.ts";
+import { holds, keep, load, onLoad, saveAndLoad, store } from "./store.ts";
 
 /** The import being looked at, or null when no file is open. */
 let sheets: OpenSheet[] | null = null;
@@ -319,14 +319,22 @@ function onClick(event: Event): void {
 async function save(button: HTMLButtonElement): Promise<void> {
   const files = [...new Set(sheets!.filter((s) => s.use).map((s) => s.file))], patches = toSend(result!, store.days);
   try {
-    const done = await busy(button, "Saving", () => saveDays(`Imported ${list(files)}`, patches));
-    await load();
-    close();
+    const done = await busy(button, "Saving", () => saveAndLoad({
+      send: () => saveDays(`Imported ${list(files)}`, patches),
+      isSaved: () => holds(patches),
+      settled() {
+        keep(patches);
+        close();
+        note($("import-note"), "Saved.");
+      },
+    }));
     showMonthOf(patches.map((p) => p.date));
-    note($("import-note"), `Saved. ${list([done.added ? `${count(done.added, "day")} added` : "", done.changed ? `${count(done.changed, "day")} changed` : ""].filter(Boolean))}. If that wasn’t right, undo it under Latest changes.`);
+    note($("import-note"), `${savedDays(done)} If that wasn’t right, undo it under Latest changes.`);
     $("import-note").scrollIntoView({ block: "nearest" });
   } catch (error) {
-    if (await loadAfter(error)) draw();
+    if (!sheets) return fail($("import-note"), error);
+    // What is saved may have changed, and with it what this file would change.
+    draw();
     fail($("review-note"), error);
   }
 }

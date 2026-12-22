@@ -38,7 +38,7 @@ button, input, select, textarea { font: inherit; color: inherit; margin: 0; }
 button { background: none; border: 0; padding: 0; cursor: pointer; }
 a { color: inherit; }
 :focus-visible { outline: 3px solid #17579c; outline-offset: 2px; border-radius: 6px; }
-h1:focus, h2:focus, [role=alertdialog]:focus, .signed-out:focus { outline: 0; }
+h1:focus, h2:focus, [role=alertdialog]:focus, .reconnect:focus { outline: 0; }
 [hidden] { display: none !important; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .soft { color: var(--soft); font-size: 17px; }
@@ -94,8 +94,8 @@ h1 { font-weight: 300; font-size: clamp(33px, 4vw, 54px); line-height: 1.04; let
 .look b { color: var(--look); }
 .ask { padding: 14px 0; }
 .ask p { font-weight: 600; max-width: 70ch; margin-bottom: 12px; }
-.signed-out { background: var(--glow); padding: 16px var(--pad); display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: center; position: sticky; top: 0; z-index: 20; }
-.signed-out p { flex: 1 1 340px; max-width: 80ch; }
+.reconnect { background: var(--glow); padding: 16px var(--pad); display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: center; position: sticky; top: 0; z-index: 20; }
+.reconnect p { flex: 1 1 340px; max-width: 80ch; }
 #trouble { padding: 26px var(--pad); }
 
 /* ---------- import and latest changes ---------- */
