@@ -69,6 +69,33 @@ test("the TV counts Maghrib to its Athan, then to its Jama’ah, then asks for s
   expect(await words(page)).toMatch(/^Isha Jama’ah in /);
 });
 
+// Abu found the moving dot gone at 6:42 pm on 22 December, an hour before Isha Jama’ah.
+for (const [name, path, before, after] of [
+  ["in winter", "/", "2026-12-22T20:44:30Z", "2026-12-22T20:45:30Z"],
+  ["in winter on the TV", "/tv", "2026-12-22T20:44:30Z", "2026-12-22T20:45:30Z"],
+  ["in summer, when that is midnight", "/", "2027-06-21T22:59:30Z", "2027-06-21T23:00:30Z"],
+  ["in summer on the TV", "/tv", "2027-06-21T22:59:30Z", "2027-06-21T23:00:30Z"],
+] as const) {
+  test(`the dot moves along the path until an hour after Isha Jama’ah ${name}`, async ({ page }) => {
+    const ring = page.locator("#ring.down"), x = async (): Promise<number> => (await ring.boundingBox())!.x;
+    await openAt(page, path, before);
+    const last = await x(), { width } = page.viewportSize()!;
+    expect(last).toBeGreaterThan(width * 0.9);
+    expect(last + 28).toBeLessThanOrEqual(width);
+    await page.clock.fastForward(Date.parse(after) - Date.parse(before));
+    await expect(ring).toHaveCount(0);
+    await expect(page.locator("#disc")).toHaveCSS("opacity", "0");
+    if (path === "/") {
+      await expect(page.locator("#at")).toBeHidden();
+      await expect(page.locator("#drag")).toBeHidden();
+      // Moving back to Isha's time brings it back.
+      await page.locator("#scrub").fill(name === "in winter" ? "1125" : "1370");
+      await expect(page.locator("#at")).toHaveText(name === "in winter" ? "6:45 pm" : "10:50 pm");
+      expect(await x()).toBeLessThan(last - 20);
+    }
+  });
+}
+
 test("Friday counts down to Jumu’ah instead of Dhuhr", async ({ page }) => {
   await openAt(page, "/", "2027-06-18T11:00:00Z");
   expect(await words(page)).toMatch(/^Jumu’ah in 1\s?h 29\s?min/);

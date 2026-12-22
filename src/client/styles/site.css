@@ -37,6 +37,7 @@ h1 { font-size: clamp(48px, min(7.6vw, 12.5svh), 116px); text-wrap: balance; }
   border-radius: 26px; padding: 4px 4px 4px 18px; font-size: 17px; white-space: nowrap;
 }
 .go span { align-self: center; font-weight: 500; padding-right: 4px; }
+.go #drag[hidden] + button { margin-left: -14px; }
 .go button, .mnav button { min-height: 44px; padding: 0 18px; border-radius: 22px; font-weight: 600; font-size: 17px; color: #fff; }
 .go button { background: #ffffff26; }
 .go button:hover { background: #ffffff40; }
@@ -157,9 +158,11 @@ footer b { color: var(--ink); font-size: 20px; }
   .step button { font-size: 0; padding: 0; }
   .step button::before { content: attr(data-s); font-size: 26px; line-height: 1; }
   .go { left: var(--pad); right: auto; top: 14px; padding-left: 16px; }
+  .go #drag[hidden] + button { margin-left: -12px; }
   .go button { padding: 0 14px; }
   .go:has(#now:not([hidden])) { padding-left: 4px; }
   .go:has(#now:not([hidden])) span { display: none; }
+  .go:has(#now:not([hidden])) #drag[hidden] + button { margin-left: 0; }
   .times { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .times [role=rowheader] { grid-column: 1 / -1; padding: 8px 0 0; font-size: 16px; line-height: 1.2; }
   /* Still there for screen readers, so that each row has as many cells as the next. */

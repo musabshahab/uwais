@@ -1,5 +1,6 @@
 import { belowTheSky } from "../shared/below.ts";
 import { whatsNext } from "../shared/day.ts";
+import { onPath, pathTimes } from "../shared/path.ts";
 import { DAY_MS, isRealDate, longDate, time12, toDate, toMs, type Minutes } from "../shared/times.ts";
 import { anotherDay, headline, hijriText } from "../shared/words.ts";
 import { markedColumn, showHeadline, showTimes } from "./board.ts";
@@ -51,7 +52,10 @@ function show(): void {
   const scrub = $<HTMLInputElement>("scrub");
   scrub.value = String(Math.round(at.minutes));
   scrub.setAttribute("aria-valuetext", time12(at.minutes, true));
-  scene.draw({ day, minutes: at.minutes, column: markedColumn(next), doorsOpen: next?.kind !== "athan" });
+  const sun = onPath(table, at.day, at.minutes);
+  // There is no sun to drag for part of the night.
+  $("drag").hidden = sun == null;
+  scene.draw({ day, minutes: at.minutes, sun, column: markedColumn(next), doorsOpen: next?.kind !== "athan" });
 }
 
 /* ---------- moving through the day ---------- */
@@ -100,7 +104,7 @@ function play(): void {
   const wasPlaying = playing;
   stop();
   if (wasPlaying) return show();
-  const { at: times } = live.table.day(at.day), first = Math.max(0, times[0]! - 60), last = Math.min(1439, times[5]! + 80);
+  const day = live.table.day(at.day), first = Math.max(0, day.at[0]! - 60), last = Math.min(1439, pathTimes(day)[1]);
   if (at.real || at.minutes >= last - 1 || at.minutes < first) at.minutes = first;
   playing = true;
   let before = performance.now();

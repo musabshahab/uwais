@@ -1,6 +1,7 @@
 /** The sun's path over the town, with each prayer's column standing exactly under the sun at its time. */
 
 import { COLUMNS, type Day } from "../shared/day.ts";
+import { Warp } from "../shared/path.ts";
 import { clamp, colourAt, gradient, hex, mix, paletteAt, rgb } from "../shared/sky.ts";
 import { sunOf } from "../shared/sun.ts";
 import { DAY_MS, time12, type Minutes } from "../shared/times.ts";
@@ -20,6 +21,8 @@ interface Shape {
   strip: number;
   /** How far down the words reach, as a share of the sky. The sky stays dark behind them. */
   words: number;
+  /** How far the roofs of the town stand above the land. */
+  roofs: number;
   /** Greatest height of the path. */
   rise: number;
   arcTop: number;
@@ -30,6 +33,8 @@ interface Shape {
 export interface Frame {
   day: Day;
   minutes: Minutes;
+  /** The minute of its path the sun is at, or null while it is gone for the night. */
+  sun: Minutes | null;
   /** The column to mark, or null for none. */
   column: number | null;
   /** The masjid's lights are brighter while people are coming to a jamaat. */
@@ -63,6 +68,7 @@ export class Scene {
     const h = land.top - hero.top;
     const goBottom = go && (small || innerWidth <= 1180) ? go.bottom : 0;
     const dayBottom = small ? 0 : day.bottom - (tv ? 0 : 40);
+    const townHeight = hero.width < 900 ? 88 : (hero.width * 160) / 2200;
     const text = Math.max(next.bottom, goBottom, dayBottom) - hero.top, strip = parseFloat(getComputedStyle($("land")).paddingTop);
     this.shape = {
       w: hero.width,
@@ -73,6 +79,7 @@ export class Scene {
       }),
       strip,
       words: clamp(text / h, 0.4, 0.86),
+      roofs: townHeight * 0.45,
       // On a wide TV the words stand to either side, so the path may rise a little between them.
       // The sun must stay clear of them too, and is larger on a TV.
       rise: Math.max(90, h - text - (tv ? strip : 34)) * (tv && innerWidth > innerHeight ? 1.2 : 1),
@@ -82,7 +89,6 @@ export class Scene {
     };
     $("sky").style.height = `${h}px`;
     $("path").setAttribute("height", String(h + this.shape.strip));
-    const townHeight = hero.width < 900 ? 88 : (hero.width * 160) / 2200;
     $("town").style.height = `${townHeight}px`;
     $("town").style.top = `${h - townHeight + 1}px`;
     this.stars();
@@ -107,7 +113,7 @@ export class Scene {
     }
   }
 
-  draw({ day, minutes: m, column: on, doorsOpen }: Frame): void {
+  draw({ day, minutes: m, sun: along, column: on, doorsOpen }: Frame): void {
     const root = document.documentElement.style, sun = sunOf(day), p = paletteAt(day, m, doorsOpen);
     for (const name of Object.keys(p.css)) root.setProperty(name, p.css[name]!);
     root.colorScheme = p.up ? "light" : "dark";
@@ -117,17 +123,21 @@ export class Scene {
     this.moon(day.ms, p.height);
 
     /* the path */
-    const { tv } = this, warp = (this.warp = new Warp(day.at, s.cx, s.w)), ink = rgb(p.ink);
+    const { tv } = this, phone = s.w < 700, margin = phone ? 18 : 28, warp = (this.warp = new Warp(day, s.cx, s.w, margin)), ink = rgb(p.ink);
     const y = (height: number): number => {
       const lift = 0.055 * s.rise * height, depth = s.strip - 16;
       return height >= 0 ? s.h - s.rise * Math.tanh(lift / s.rise) : s.h - depth * Math.tanh(lift / depth);
     };
-    let whole = "", gone = "";
+    // The line itself runs from one edge of the page to the other.
+    const reached = along ?? m, first = `M0 ${y(sun.height(warp.start)).toFixed(1)}`;
+    let whole = first, gone = "";
     for (let q = warp.start; q <= warp.end + 1; q += 6) {
-      const point = `${warp.x(q).toFixed(1)} ${y(sun.height(q)).toFixed(1)}`;
-      whole += (whole ? "L" : "M") + point;
-      if (q <= m) gone += (gone ? "L" : "M") + point;
+      const point = `L${warp.x(q).toFixed(1)} ${y(sun.height(q)).toFixed(1)}`;
+      whole += point;
+      if (q <= reached) gone = (gone || first) + point;
     }
+    whole += `H${s.w}`;
+    if (reached > warp.end) gone = whole;
     const width = tv ? 4 : 2.5;
     const stems = [1, 2, 3, 4].map((i) => `<path d="M${s.cx[i]} ${y(sun.height(day.at[i]!))}V${s.h}" stroke="#fff" stroke-opacity=".5" stroke-width="1.5"/>`).join("");
     $("path").innerHTML = `${stems}<defs><clipPath id="clip-above"><rect width="${s.w}" height="${s.h}"/></clipPath><clipPath id="clip-below"><rect y="${s.h}" width="${s.w}" height="400"/></clipPath></defs>
@@ -140,14 +150,15 @@ export class Scene {
     $("under").innerHTML = `<g fill="none" stroke="${ink}" stroke-width="${width}" stroke-linecap="round" clip-path="url(#clip-below)"><path d="${whole}" stroke-dasharray="1 9" stroke-opacity=".75"/><path d="${gone}" stroke-opacity=".5"/></g>${dots}`;
 
     /* the sun */
-    const height = p.height, sx = warp.x(m), sy = y(height), phone = s.w < 700;
+    const height = p.height, sx = warp.x(reached), sy = y(height), size = tv ? s.strip / 49 : phone ? 0.8 : 1;
     const disc = $("disc").style;
-    disc.transform = `translate(${sx}px,${Math.min(sy, s.h + 60)}px) scale(${tv ? s.strip / 49 : phone ? 0.8 : 1})`;
-    disc.opacity = height > -5 ? "1" : "0";
+    disc.transform = `translate(${sx}px,${Math.min(sy, s.h + 60)}px) scale(${size})`;
+    disc.opacity = along != null && height > -5 ? "1" : "0";
     const ring = $("ring");
-    ring.style.transform = `translate(${clamp(sx, 26, s.w - 26)}px,${sy - s.arcTop}px)`;
-    ring.classList.toggle("down", height < -1.6);
-    if (!tv) this.label(m, sx, sy, height, phone);
+    ring.style.transform = `translate(${sx}px,${sy - s.arcTop}px)`;
+    // From the moment the roofs hide the sun a ring takes its place, so there is always something moving along the path.
+    ring.classList.toggle("down", along != null && sy - 28 * size > s.h - s.roofs);
+    if (!tv) this.label(along == null ? null : m, sx, sy, height, phone);
 
     /* the sky behind it all */
     const f = s.words, evening = p.evening;
@@ -168,9 +179,10 @@ export class Scene {
   }
 
   /** The time beside the sun, moved below it when it would cover any words. */
-  private label(m: Minutes, x: number, y: number, height: number, phone: boolean): void {
+  private label(m: Minutes | null, x: number, y: number, height: number, phone: boolean): void {
     const s = this.shape!, at = $("at");
-    at.textContent = time12(m, true);
+    // Without words it doesn't show.
+    at.textContent = m == null ? "" : time12(m, true);
     const w = at.offsetWidth, left = clamp(x - w / 2, 8, s.w - w - 8), down = height < -1.6;
     let top = down ? s.h - 40 : Math.min(y, s.h) - (phone ? 62 : 74);
     if (!down && s.keep.some((k) => left < k.r && left + w > k.l && top < k.b && top + 34 > k.t)) top = Math.min(y + (phone ? 28 : 36), s.h - 40);
@@ -225,43 +237,3 @@ export class Scene {
 }
 
 export const column = (kind: "hd" | "be" | "ja", i: number): HTMLElement => document.querySelector<HTMLElement>(`#times .${kind}[data-i="${i}"]`)!;
-
-/** Turns a time into a place across the page: a smooth, always forward curve through (time, column centre). */
-class Warp {
-  readonly start: number;
-  readonly end: number;
-  private X: number[];
-  private M: number[];
-  private slope: number[] = [];
-
-  constructor(at: Minutes[], cx: number[], width: number) {
-    this.start = at[0]! - 100;
-    this.end = at[5]! + 100;
-    this.X = [Math.min(0, cx[0]! - 60), ...cx, Math.max(width, cx[5]! + 60)];
-    this.M = [this.start, ...at, this.end];
-    const pace = this.M.slice(1).map((m, i) => (this.X[i + 1]! - this.X[i]!) / (m - this.M[i]!));
-    this.slope = this.M.map((_, i) => {
-      const a = pace[i - 1], b = pace[i];
-      return a == null ? b! : b == null ? a : (2 * a * b) / (a + b);
-    });
-  }
-
-  x(m: number): number {
-    const { M, X, slope } = this;
-    m = clamp(m, this.start, this.end);
-    let i = 0;
-    while (i < M.length - 2 && m > M[i + 1]!) i++;
-    const h = M[i + 1]! - M[i]!, u = (m - M[i]!) / h, a = u * u, b = a * u;
-    return (2 * b - 3 * a + 1) * X[i]! + (b - 2 * a + u) * h * slope[i]! + (3 * a - 2 * b) * X[i + 1]! + (b - a) * h * slope[i + 1]!;
-  }
-
-  minutes(x: number): number {
-    let lo = this.start, hi = this.end;
-    for (let i = 0; i < 26; i++) {
-      const mid = (lo + hi) / 2;
-      if (this.x(mid) < x) lo = mid;
-      else hi = mid;
-    }
-    return clamp((lo + hi) / 2, 0, 1439);
-  }
-}
