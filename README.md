@@ -26,7 +26,7 @@ Open `/tv` in the TV's browser, move the pointer and press **Full screen**. The 
 One Cloudflare Worker (`src/worker`, Hono) serves everything. It writes the times into each page before sending it, so pages show the right thing at once and work without JavaScript. Times, announcements and details are kept in a D1 database (`migrations`). The pages' own code is plain TypeScript (`src/client`), and what both sides need is in `src/shared`.
 
 - **Times** are minutes after midnight on the UK clock. Pages and TVs show UK time whatever their own clock or time zone says.
-- **The sky** is drawn from the sun's height, worked out in `src/shared/sun.ts` and fitted to each day's own sunrise and Maghrib. It is only a picture: no time shown to anyone is calculated.
+- **The sky** is drawn from the sun's height, worked out in `src/shared/sun.ts` and fitted to each day's own sunrise and Maghrib. It is only a picture: no time shown to anyone is calculated. The sun is on its path (`src/shared/path.ts`) from before Fajr until an hour after Isha Jama’ah, and gone for the rest of the night.
 - **Spreadsheets** are read in the browser by `src/shared/sheet.ts`, which copes with most layouts, and checked by `src/shared/check.ts` both there and on the server.
 - **The logo** is `public/logo.svg`. After changing it, run `node scripts/make-icons.ts` to draw the app icons and the link preview again.
 - **The TV page** has to run on browsers as old as Chromium 68, so `tv.ts`, `tv.css` and the code they share avoid newer features.

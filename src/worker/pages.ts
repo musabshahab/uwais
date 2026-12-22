@@ -2,6 +2,7 @@ import { Timetable, whatsNext, type Day, type Next } from "../shared/day.ts";
 import { belowTheSky } from "../shared/below.ts";
 import { escape } from "../shared/html.ts";
 import { monthHead, monthTable, pickMonth } from "../shared/month.ts";
+import { onPath } from "../shared/path.ts";
 import { gradient, paletteAt } from "../shared/sky.ts";
 import type { Payload, Site } from "../shared/site.ts";
 import { isRealDate, longDate, time12, toMs, ukClock } from "../shared/times.ts";
@@ -116,7 +117,7 @@ ${tv ? `<p class="clock" id="clock">${clock}</p>` : ""}
 ${tv ? "" : `<div class="step"><button type="button" id="before" data-s="‹" aria-label="Day before">Day before</button><button type="button" id="after" data-s="›" aria-label="Day after">Day after</button></div>`}</div>
 </div>
 <div class="arc" id="arc">${tv ? "" : `<input class="vh" id="scrub" type="range" min="0" max="1439" step="5" value="${Math.floor(m.minutes)}" aria-label="Time of day">`}
-<div id="ring"></div>${tv ? "" : `<div id="at"></div><div class="go"><span>Drag the sun, or</span><button type="button" id="play">Play the day</button><button type="button" id="now" hidden>Back to now</button></div>`}</div>
+<div id="ring"></div>${tv ? "" : `<div id="at"></div><div class="go"><span id="drag"${onPath(m.table, m.day.ms, m.minutes) == null ? " hidden" : ""}>Drag the sun, or</span><button type="button" id="play">Play the day</button><button type="button" id="now" hidden>Back to now</button></div>`}</div>
 <div class="land" id="land"><div id="pillar" hidden></div>${timesTable(m.day, m.next, !tv)}${tv ? `<p class="ticker" id="ticker"></p>` : ""}</div>
 <svg id="under" aria-hidden="true"></svg>
 </section>`;
