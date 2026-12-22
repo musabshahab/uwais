@@ -32,13 +32,13 @@ function draw(): void {
   const { site } = store, now = toMs(today());
   $("details").innerHTML = `<form class="form" id="details-form" novalidate>
 <section><h2>Name and contact</h2><p>These show on every page of the website. Leave out anything you don’t want shown.</p>
-${field({ name: "name", label: "Name of the mosque", value: site.name, attributes: 'maxlength="60" autocomplete="off"' })}
+${field({ name: "name", label: "Name", value: site.name, attributes: 'maxlength="60" autocomplete="off"' })}
 ${field({ name: "address", label: "Address", value: site.address, attributes: 'maxlength="200" autocomplete="off"' })}
 <div class="pair">${field({ name: "phone", label: "Phone", value: site.phone, attributes: 'type="tel" maxlength="40" autocomplete="off"' })}
 ${field({ name: "email", label: "Email", value: site.email, attributes: 'type="email" maxlength="120" autocomplete="off"' })}</div></section>
 <section><h2>Islamic date</h2><fieldset class="shift"><legend>Which date is it today?</legend><p>The date is calculated. Move it when the moon is sighted earlier or later, and put it back when the next month starts.</p>
 ${SHIFTS.map(([n, why]) => `<label class="choice"><input type="radio" name="hijriShift" value="${n}"${site.hijriShift === n ? " checked" : ""}><span><b>${hijriText(now, n)}</b> ${why}</span></label>`).join("")}</fieldset></section>
-<section><h2>TV screen</h2>${field({ name: "quiet", label: "Minutes to ask for silence at each jamaat", help: "The TV asks people to silence their phones, then goes back to the times. 0 turns this off.", value: String(site.quiet), attributes: 'inputmode="numeric" maxlength="2" autocomplete="off"' })}</section>
+<section><h2>TV screen</h2>${field({ name: "quiet", label: "Minutes to ask for silence at each Jama’ah", help: "The TV asks people to silence their phones, then goes back to the times. 0 turns this off.", value: String(site.quiet), attributes: 'inputmode="numeric" maxlength="2" autocomplete="off"' })}</section>
 <p id="details-note" class="note" hidden></p><div class="actions"><button type="submit" class="button first">Save the details</button></div></form>`;
   started = JSON.stringify(read());
   const form = $<HTMLFormElement>("details-form");
@@ -60,7 +60,7 @@ const changed = (): boolean => document.getElementById("details-form") !== null 
 
 async function save(form: HTMLFormElement): Promise<void> {
   const typed = read(), quiet = Number(typed.quiet), before = JSON.parse(started) as Typed;
-  const wrong = !typed.name ? ["name", "The mosque needs a name."]
+  const wrong = !typed.name ? ["name", "The site needs a name."]
     : typed.email && !/^\S+@\S+\.\S+$/.test(typed.email) ? ["email", "That email address isn’t complete."]
     : !/^\d+$/.test(typed.quiet) || quiet > 60 ? ["quiet", "Type a whole number of minutes from 0 to 60."] : null;
   const place = $("details-note");

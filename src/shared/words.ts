@@ -19,11 +19,11 @@ export function wait(minutes: number, live: boolean): Wait {
 }
 
 export interface Headline {
-  /** "Asr jamaat" */
+  /** "Asr Jama’ah" */
   what: string;
   /** How long is left, or plain words such as "is now", or empty. */
   until: Wait | string;
-  /** "Begins 1:27 pm, jamaat 2:30 pm" */
+  /** "Begins 1:27 pm, Jama’ah 2:30 pm" */
   detail: string;
 }
 
@@ -52,9 +52,9 @@ export function headline(table: Timetable, next: Next | null, ms: number, minute
   const began = (ms - day.ms) / 6e4 + minutes >= begins;
   const tomorrow = next.ahead === 1 ? " tomorrow" : "";
   const start = `${jumuah ? "Dhuhr " : ""}${began ? "began" : "begins"} ${time12(begins, true)}${tomorrow}`;
-  const together = jamaat == null ? "" : `, ${jumuah ? "Jumu’ah" : "jamaat"} ${time12(jamaat, true)}`;
+  const together = jamaat == null ? "" : `, ${jumuah ? "Jumu’ah" : "Jama’ah"} ${time12(jamaat, true)}`;
   return {
-    what: next.name + (jumuah ? "" : kind === "athan" ? " athan" : " jamaat"),
+    what: next.name + (jumuah ? "" : kind === "athan" ? " Athan" : " Jama’ah"),
     until: kind === "now" ? "is now" : wait(left, now != null),
     detail: (jumuah ? start : start[0]!.toUpperCase() + start.slice(1)) + together,
   };

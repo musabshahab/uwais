@@ -11,7 +11,7 @@ test("gives everything a page needs, and the server's clock", async () => {
   const response = await get("/api/times"), body = await response.json<Record<string, unknown>>();
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect(Object.keys(body).sort()).toEqual(["build", "days", "notices", "now", "site", "version"]);
-  expect(body).toMatchObject({ build: "test", site: { name: "Masjid Uwais" }, notices: [], days: packed(daysFrom(today, 2)) });
+  expect(body).toMatchObject({ build: "test", site: { name: "UWAIS Foundation" }, notices: [], days: packed(daysFrom(today, 2)) });
   expect(Math.abs(Number(body.now) - Date.now())).toBeLessThan(2000);
 });
 

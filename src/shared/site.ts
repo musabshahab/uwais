@@ -13,7 +13,7 @@ export interface Site {
 }
 
 export const DEFAULT_SITE: Site = {
-  name: "Masjid Uwais",
+  name: "UWAIS Foundation",
   address: "",
   phone: "",
   email: "",

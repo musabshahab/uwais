@@ -8,7 +8,7 @@ import { count, dayOf, list, today } from "./say.ts";
 
 const SECOND = [...JAMAAT, "jumuah"] as const;
 const isJamaat = (f: Field): boolean => (SECOND as readonly Field[]).includes(f);
-const short = (f: Field): string => LABEL[f].replace(" jamaat", "");
+const short = (f: Field): string => LABEL[f].replace(" Jama’ah", "");
 
 /** A time as its box shows it. */
 export const boxText = (m: Minutes | null): string => (m == null ? "" : time24(m));
@@ -47,7 +47,7 @@ export function monthTable(month: string, showOver: boolean): string {
 <tr class="notes-row"><td colspan="14">${noteLine(date, [...BEGINS, ...SECOND])}</td></tr>`;
   }).join("");
   return `<table class="grid"><colgroup><col class="c-day"><col span="6"><col class="c-space"><col span="5"><col class="c-last"></colgroup>
-<thead><tr class="groups"><td></td><th scope="colgroup" colspan="6">Begins</th><td></td><th scope="colgroup" colspan="6">Jamaat</th></tr><tr class="heads"><th scope="col">Day</th>${heads(BEGINS)}<td></td>${heads(SECOND)}</tr></thead>
+<thead><tr class="groups"><td></td><th scope="colgroup" colspan="6">Begins</th><td></td><th scope="colgroup" colspan="6">Jama’ah</th></tr><tr class="heads"><th scope="col">Day</th>${heads(BEGINS)}<td></td>${heads(SECOND)}</tr></thead>
 <tbody>${rows}</tbody></table>`;
 }
 
@@ -64,7 +64,7 @@ export function dayForm(month: string, date: string): string {
   return `<div class="day-strip" role="group" aria-label="Days">${strip}</div>
 <div class="one-day">
 <div class="one-day-head"><h3>${formatDay(toMs(date), { weekday: "short" })} ${formatDay(toMs(date), { day: "numeric", month: "long" })}${date === now ? "<small>Today</small>" : ""}</h3><div class="steps"><button type="button" class="button" data-day="${addDays(date, -1)}" aria-label="The day before">Before</button><button type="button" class="button" data-day="${addDays(date, 1)}" aria-label="The day after">After</button></div></div>
-<div class="line heads" aria-hidden="true"><span></span><span>Begins</span><span>Jamaat</span></div>
+<div class="line heads" aria-hidden="true"><span></span><span>Begins</span><span>Jama’ah</span></div>
 ${line("Fajr", "fajr", "fajr_jamaat")}${line("Sunrise", "sunrise", null)}${line("Dhuhr", "dhuhr", "dhuhr_jamaat")}${friday ? line("Jumu’ah", null, "jumuah") : ""}${line("Asr", "asr", "asr_jamaat")}${line("Maghrib", "maghrib", "maghrib_jamaat")}${line("Isha", "isha", "isha_jamaat")}
 </div>`;
 }

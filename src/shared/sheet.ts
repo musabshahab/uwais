@@ -84,7 +84,7 @@ export function readSheet(sheet: SheetInput, options: SheetOptions = {}): SheetR
     const words = simple(heading), cells = below.map((row) => row[index]).filter((cell) => !isBlank(cell));
     if (explained || !cells.length || (!SAYS_JAMAAT.test(words) && (NOT_SHOWN.test(words) || cells.filter((cell) => readClock(cell, false)).length * 2 <= cells.length))) continue;
     say("warning", cellName(found.below - 1, index),
-      `“${heading}” isn’t used, because it isn’t clear which prayer it is for. If the site needs it, put the prayer in the heading, such as “Fajr Jamaat”, and choose the file again.`);
+      `“${heading}” isn’t used, because it isn’t clear which prayer it is for. If the site needs it, put the prayer in the heading, such as “Fajr Jama’ah”, and choose the file again.`);
   }
 
   const days = new Map<string, { patch: DayPatch; row: number }>();

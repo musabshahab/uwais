@@ -89,9 +89,9 @@ async function readFiles(files: string[]): Promise<SheetReading[]> {
         continue;
       }
       const holds = (label: string, fields: readonly Field[]): string[] => (columns.some((c) => fields.includes(c.field)) ? [label] : []);
-      const kinds = [...holds("beginning times", BEGINS), ...holds("jamaat times", JAMAAT), ...holds("Jumu’ah", ["jumuah"])];
+      const kinds = [...holds("beginning times", BEGINS), ...holds("Jama’ah times", JAMAAT), ...holds("Jumu’ah", ["jumuah"])];
       console.log(`  “${name}”: ${days(patches.length)}, with ${kinds.join(", ")}.`);
-      if (!sure) errors.push(`“${name}” doesn’t say if its times are when prayers begin or the jamaats. Put “Athan” or “Iqamah” in its name.`);
+      if (!sure) errors.push(`“${name}” doesn’t say if its times are when prayers begin or Jama’ah times. Put “Athan” or “Iqamah” in its name.`);
       if (asks.order) {
         errors.push(`“${name}” has dates like ${asks.order.written}, which is ${ukDate(asks.order.dmy)} with the day first and ${ukDate(asks.order.mdy)} with the month first. Write them like ${asks.order.dmy}.`);
       }

@@ -98,7 +98,7 @@ function checkDay(row: DayRow, existing: ReadonlyMap<string, DayRow>, planned: R
     if (v < row[from]) say("warning", field, `${LABEL[field]} is before ${LABEL[from]} begins`);
     else if (to && v >= row[to]) say("warning", field, `${LABEL[field]} is not before ${to === "sunrise" ? "sunrise" : LABEL[to] + " begins"}`);
   }
-  if (row.isha_jamaat != null && row.isha_jamaat > row.isha + ISHA_WAIT) say("warning", "isha_jamaat", "Isha jamaat is more than 3 hours after Isha begins");
+  if (row.isha_jamaat != null && row.isha_jamaat > row.isha + ISHA_WAIT) say("warning", "isha_jamaat", "Isha Jama’ah is more than 3 hours after Isha begins");
   if (isFriday(ms) && row.jumuah == null) say("warning", "jumuah", "This Friday has no Jumu’ah time");
   if (!isFriday(ms) && row.jumuah != null) say("warning", "jumuah", "There is a Jumu’ah time on a day that isn’t Friday. It won’t be shown");
 

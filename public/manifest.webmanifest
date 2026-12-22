@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Masjid Uwais",
-  "short_name": "Masjid Uwais",
-  "description": "Prayer and jamaat times for every day.",
+  "name": "UWAIS Foundation",
+  "short_name": "UWAIS",
+  "description": "Prayer and Jama’ah times for every day.",
   "lang": "en-GB",
   "start_url": "/",
   "scope": "/",
@@ -10,9 +10,9 @@
   "background_color": "#0a1234",
   "theme_color": "#0a1234",
   "icons": [
-    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/icons/logo-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/logo-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/logo-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
     { "name": "Today’s TV screen", "short_name": "TV screen", "url": "/tv" },

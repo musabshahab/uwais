@@ -44,12 +44,12 @@ function byTheRule(days: DayRow[]): Step[] {
     ];
     const athan = start(row.maghrib);
     return [
-      ...jamaat("Fajr jamaat", start(row.fajr_jamaat)),
-      ...(isFriday(ms) ? jamaat("Jumu’ah", start(row.jumuah)) : jamaat("Dhuhr jamaat", start(row.dhuhr_jamaat))),
-      ...jamaat("Asr jamaat", start(row.asr_jamaat)),
-      { what: "Maghrib athan", kind: "athan", target: athan, until: athan },
-      ...jamaat("Maghrib jamaat", start(row.maghrib_jamaat)),
-      ...jamaat("Isha jamaat", start(row.isha_jamaat)),
+      ...jamaat("Fajr Jama’ah", start(row.fajr_jamaat)),
+      ...(isFriday(ms) ? jamaat("Jumu’ah", start(row.jumuah)) : jamaat("Dhuhr Jama’ah", start(row.dhuhr_jamaat))),
+      ...jamaat("Asr Jama’ah", start(row.asr_jamaat)),
+      { what: "Maghrib Athan", kind: "athan", target: athan, until: athan },
+      ...jamaat("Maghrib Jama’ah", start(row.maghrib_jamaat)),
+      ...jamaat("Isha Jama’ah", start(row.isha_jamaat)),
     ];
   });
 }
@@ -92,57 +92,57 @@ describe("the countdown, minute by minute through a whole day", () => {
 
 describe("the words", () => {
   test("a weekday from start to end", () => {
-    expect(says("2026-12-22", "06:00")).toBe("Fajr jamaat | in 1 h | Begins 6:46 am, jamaat 7:00 am");
-    expect(says("2026-12-22", "06:46")).toBe("Fajr jamaat | in 14 min | Began 6:46 am, jamaat 7:00 am");
-    expect(says("2026-12-22", "07:00")).toBe("Fajr jamaat | is now | Began 6:46 am, jamaat 7:00 am");
-    expect(says("2026-12-22", "07:09")).toBe("Fajr jamaat | is now | Began 6:46 am, jamaat 7:00 am");
-    expect(says("2026-12-22", "07:10")).toBe("Dhuhr jamaat | in 5 h 35 min | Begins 12:10 pm, jamaat 12:45 pm");
-    expect(says("2026-12-22", "13:27")).toBe("Asr jamaat | in 1 h 3 min | Began 1:27 pm, jamaat 2:30 pm");
-    expect(says("2026-12-22", "14:40")).toBe("Maghrib athan | in 1 h 1 min | Begins 3:41 pm, jamaat 3:46 pm");
-    expect(says("2026-12-22", "15:41")).toBe("Maghrib jamaat | in 5 min | Began 3:41 pm, jamaat 3:46 pm");
-    expect(says("2026-12-22", "15:56")).toBe("Isha jamaat | in 3 h 49 min | Begins 5:22 pm, jamaat 7:45 pm");
-    expect(says("2026-12-22", "19:55")).toBe("Fajr jamaat | in 11 h 5 min | Begins 6:47 am tomorrow, jamaat 7:00 am");
+    expect(says("2026-12-22", "06:00")).toBe("Fajr Jama’ah | in 1 h | Begins 6:46 am, Jama’ah 7:00 am");
+    expect(says("2026-12-22", "06:46")).toBe("Fajr Jama’ah | in 14 min | Began 6:46 am, Jama’ah 7:00 am");
+    expect(says("2026-12-22", "07:00")).toBe("Fajr Jama’ah | is now | Began 6:46 am, Jama’ah 7:00 am");
+    expect(says("2026-12-22", "07:09")).toBe("Fajr Jama’ah | is now | Began 6:46 am, Jama’ah 7:00 am");
+    expect(says("2026-12-22", "07:10")).toBe("Dhuhr Jama’ah | in 5 h 35 min | Begins 12:10 pm, Jama’ah 12:45 pm");
+    expect(says("2026-12-22", "13:27")).toBe("Asr Jama’ah | in 1 h 3 min | Began 1:27 pm, Jama’ah 2:30 pm");
+    expect(says("2026-12-22", "14:40")).toBe("Maghrib Athan | in 1 h 1 min | Begins 3:41 pm, Jama’ah 3:46 pm");
+    expect(says("2026-12-22", "15:41")).toBe("Maghrib Jama’ah | in 5 min | Began 3:41 pm, Jama’ah 3:46 pm");
+    expect(says("2026-12-22", "15:56")).toBe("Isha Jama’ah | in 3 h 49 min | Begins 5:22 pm, Jama’ah 7:45 pm");
+    expect(says("2026-12-22", "19:55")).toBe("Fajr Jama’ah | in 11 h 5 min | Begins 6:47 am tomorrow, Jama’ah 7:00 am");
   });
 
   test("a Friday", () => {
     expect(says("2026-12-25", "11:00")).toBe("Jumu’ah | in 1 h 45 min | Dhuhr begins 12:11 pm, Jumu’ah 12:45 pm");
     expect(says("2026-12-25", "12:30")).toBe("Jumu’ah | in 15 min | Dhuhr began 12:11 pm, Jumu’ah 12:45 pm");
     expect(says("2026-12-25", "12:50")).toBe("Jumu’ah | is now | Dhuhr began 12:11 pm, Jumu’ah 12:45 pm");
-    expect(says("2026-12-25", "12:55")).toMatch(/^Asr jamaat/);
-    expect(says("2026-12-25", "12:30", timetable(changed("2026-12-25", { jumuah: null })))).toBe("Dhuhr jamaat | in 15 min | Began 12:11 pm, jamaat 12:45 pm");
+    expect(says("2026-12-25", "12:55")).toMatch(/^Asr Jama’ah/);
+    expect(says("2026-12-25", "12:30", timetable(changed("2026-12-25", { jumuah: null })))).toBe("Dhuhr Jama’ah | in 15 min | Began 12:11 pm, Jama’ah 12:45 pm");
   });
 
   test("across the clock changes the wait is real time", () => {
     // By the clock alone these would be 6 h and 7 h 15 min.
-    expect(says("2027-03-27", "23:45")).toBe("Fajr jamaat | in 5 h | Begins 5:13 am tomorrow, jamaat 5:45 am");
-    expect(says("2027-10-30", "23:00")).toBe("Fajr jamaat | in 8 h 15 min | Begins 5:29 am tomorrow, jamaat 6:15 am");
+    expect(says("2027-03-27", "23:45")).toBe("Fajr Jama’ah | in 5 h | Begins 5:13 am tomorrow, Jama’ah 5:45 am");
+    expect(says("2027-10-30", "23:00")).toBe("Fajr Jama’ah | in 8 h 15 min | Begins 5:29 am tomorrow, Jama’ah 6:15 am");
   });
 
   test("a prayer without a jamaat time counts down to its athan and then moves on", () => {
     const on = timetable(changed("2026-12-22", { asr_jamaat: null }));
-    expect(says("2026-12-22", "13:00", on)).toBe("Asr athan | in 27 min | Begins 1:27 pm");
-    expect(says("2026-12-22", "13:27", on)).toMatch(/^Maghrib athan/);
+    expect(says("2026-12-22", "13:00", on)).toBe("Asr Athan | in 27 min | Begins 1:27 pm");
+    expect(says("2026-12-22", "13:27", on)).toMatch(/^Maghrib Athan/);
   });
 
   test("an Isha after midnight belongs to the evening before", () => {
     const on = timetable(changed("2027-06-21", { isha: 1450, isha_jamaat: 1465 }));
-    expect(says("2027-06-21", "23:50", on)).toBe("Isha jamaat | in 35 min | Begins 12:10 am, jamaat 12:25 am");
-    expect(says("2027-06-22", "00:15", on)).toBe("Isha jamaat | in 10 min | Began 12:10 am, jamaat 12:25 am");
-    expect(says("2027-06-22", "00:25", on)).toBe("Isha jamaat | is now | Began 12:10 am, jamaat 12:25 am");
-    expect(says("2027-06-22", "00:35", on)).toMatch(/^Fajr jamaat .* Begins 2:\d\d am, /);
+    expect(says("2027-06-21", "23:50", on)).toBe("Isha Jama’ah | in 35 min | Begins 12:10 am, Jama’ah 12:25 am");
+    expect(says("2027-06-22", "00:15", on)).toBe("Isha Jama’ah | in 10 min | Began 12:10 am, Jama’ah 12:25 am");
+    expect(says("2027-06-22", "00:25", on)).toBe("Isha Jama’ah | is now | Began 12:10 am, Jama’ah 12:25 am");
+    expect(says("2027-06-22", "00:35", on)).toMatch(/^Fajr Jama’ah .* Begins 2:\d\d am, /);
   });
 
   test("an Isha after midnight has not begun until it begins", () => {
     const on = timetable(changed("2027-06-21", { isha: 1450, isha_jamaat: 1465 }));
-    expect(says("2027-06-22", "00:05", on)).toBe("Isha jamaat | in 20 min | Begins 12:10 am, jamaat 12:25 am");
+    expect(says("2027-06-22", "00:05", on)).toBe("Isha Jama’ah | in 20 min | Begins 12:10 am, Jama’ah 12:25 am");
   });
 
   test("outside the timetable", () => {
-    expect(says("2027-12-31", "19:54")).toMatch(/^Isha jamaat \| is now/);
+    expect(says("2027-12-31", "19:54")).toMatch(/^Isha Jama’ah \| is now/);
     expect(says("2027-12-31", "19:55")).toBe("Prayer times | The timetable ends on 31 December 2027.");
     expect(says("2028-01-01", "12:00")).toBe("Prayer times | There are no times for 1 January 2028 yet.");
     expect(says("2027-01-14", "19:55", timetable(rows.filter((r) => r.date !== "2027-01-15")))).toBe("Prayer times | There are no times for 15 January 2027 yet.");
-    expect(says("2026-12-21", "12:00")).toMatch(/^Fajr jamaat \| in 19 h/);
+    expect(says("2026-12-21", "12:00")).toMatch(/^Fajr Jama’ah \| in 19 h/);
     expect(says("2026-12-22", "12:00", timetable([]))).toBe("Prayer times | The timetable hasn’t been added yet.");
   });
 

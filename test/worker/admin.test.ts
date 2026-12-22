@@ -56,7 +56,7 @@ test("someone signed in sees the state, and it is never stored on the way", asyn
   await save([dayRow(MONDAY)]);
   const response = await send("GET", "/admin/api/state");
   expect(response.headers.get("cache-control")).toBe("no-store");
-  expect(await response.json()).toMatchObject({ who: OFFICE, days: [pack(dayRow(MONDAY))], site: { name: "Masjid Uwais" }, notices: [], changes: [{ who: OFFICE }] });
+  expect(await response.json()).toMatchObject({ who: OFFICE, days: [pack(dayRow(MONDAY))], site: { name: "UWAIS Foundation" }, notices: [], changes: [{ who: OFFICE }] });
 });
 
 describe("saving days", () => {

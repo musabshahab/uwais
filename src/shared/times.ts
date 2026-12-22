@@ -25,11 +25,11 @@ export const LABEL: Record<Field, string> = {
   asr: "Asr",
   maghrib: "Maghrib",
   isha: "Isha",
-  fajr_jamaat: "Fajr jamaat",
-  dhuhr_jamaat: "Dhuhr jamaat",
-  asr_jamaat: "Asr jamaat",
-  maghrib_jamaat: "Maghrib jamaat",
-  isha_jamaat: "Isha jamaat",
+  fajr_jamaat: "Fajr Jama’ah",
+  dhuhr_jamaat: "Dhuhr Jama’ah",
+  asr_jamaat: "Asr Jama’ah",
+  maghrib_jamaat: "Maghrib Jama’ah",
+  isha_jamaat: "Isha Jama’ah",
   jumuah: "Jumu’ah",
 };
 

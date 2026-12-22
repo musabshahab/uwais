@@ -50,7 +50,7 @@ function daysIn(table: Timetable, month: number) {
 
 export function monthTable(table: Timetable, month: number, today: number, shift: number): string {
   const head = `<div role="row" class="top"><span role="columnheader">Date</span>${HEADINGS.map((name, i) =>
-    `<span role="columnheader" class="c">${name}<small>${i === 1 ? "&nbsp;" : "begins, jamaat"}</small></span>`).join("")}</div>`;
+    `<span role="columnheader" class="c">${name}<small>${i === 1 ? "&nbsp;" : "begins, Jama’ah"}</small></span>`).join("")}</div>`;
 
   return head + daysIn(table, month).map((day) => {
     const h = hijri(day.ms, shift), jumuah = day.names[2] === "Jumu’ah", isToday = day.ms === today;
@@ -61,7 +61,7 @@ export function monthTable(table: Timetable, month: number, today: number, shift
     const label = `${isToday ? '<span class="is-today">Today, </span>' : ""}${h.day} ${h.short}${jumuah ? ", Jumu’ah" : ""}`;
     const cells = COLUMNS.map((i) => {
       const begins = day.begins[i]!, jamaat = day.jamaat[i];
-      const said = `${day.names[i]}${i === 1 ? "" : i === 2 && jumuah ? ": Dhuhr begins" : " begins"} ${time12(begins, true)}${jamaat == null ? "" : `, ${i === 2 && jumuah ? "Jumu’ah" : "jamaat"} ${time12(jamaat, true)}`}`;
+      const said = `${day.names[i]}${i === 1 ? "" : i === 2 && jumuah ? ": Dhuhr begins" : " begins"} ${time12(begins, true)}${jamaat == null ? "" : `, ${i === 2 && jumuah ? "Jumu’ah" : "Jama’ah"} ${time12(jamaat, true)}`}`;
       return `<span role="cell" class="c" aria-label="${said}" style="color:${luminance(bands[i]!) > 0.19 ? "#0a1026" : "#fff"}"><i>${time12(begins)}</i>${jamaat == null ? "" : `<b>${time12(jamaat)}</b>`}</span>`;
     }).join("");
     return `<div role="row" class="day-row${isToday ? " now" : ""}${jumuah ? " fr" : ""}"${isToday ? ' id="today-row"' : ""} style="${style}">

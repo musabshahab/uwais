@@ -7,8 +7,8 @@ const SOURCE = fileURLToPath(new URL("src/sw/sw.ts", import.meta.url));
 /** The pages that work offline. The admin page and everything only it uses are left out. */
 const PAGES = ["index.html", "timetable.html", "tv.html"];
 
-/** The browser asks for this one by itself, whichever page is open. */
-const TAB_ICON = "/favicon.svg";
+/** Every page shows it, and it is the icon on the tab. It isn’t a built file, so nothing in the pages’ code names it. */
+const LOGO = "/logo.svg";
 
 /** Compiles the service worker into /sw.js, with the list of files it stores in advance. Builds only: there is none in dev. */
 export function serviceWorker(): Plugin {
@@ -20,7 +20,7 @@ export function serviceWorker(): Plugin {
       // Last, when the pages and the files they name are final.
       order: "post",
       async handler(_options, bundle) {
-        const files = [TAB_ICON, ...filesOf(bundle).map((file) => `/${file}`)];
+        const files = [LOGO, ...filesOf(bundle).map((file) => `/${file}`)];
         const { define, build: { target } } = this.environment.config;
         const source = await compile({ ...define, __FILES__: JSON.stringify(files) }, target);
         this.emitFile({ type: "asset", fileName: "sw.js", source });

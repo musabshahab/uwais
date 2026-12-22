@@ -45,7 +45,7 @@ test("imports a file after showing what changes, and undoes it", async ({ page }
   const review = page.locator("#review");
   await expect(review.getByRole("heading", { name: "Check before you save" })).toBeFocused();
   await expect(review).toContainText(`has times for 31 days, 1 to 31 January ${YEAR}. All of them are new.`);
-  await expect(review).toContainText("Jamaat times: Fajr, Dhuhr, Asr, Maghrib, Isha and Jumu’ah.");
+  await expect(review).toContainText("Jama’ah times: Fajr, Dhuhr, Asr, Maghrib, Isha and Jumu’ah.");
   await expect(review.locator("tbody tr")).toHaveCount(15);
   await review.getByRole("button", { name: "Show all 31 days" }).click();
   await expect(review.locator("tbody tr")).toHaveCount(31);
@@ -90,7 +90,7 @@ test("asks what plain columns mean, and names the cells it can’t read", async 
   await page.setInputFiles("#file", { name: `${MARK} times.csv`, mimeType: "text/csv", buffer: Buffer.from(lines.join("\n")) });
   const review = page.locator("#review");
   await expect(review.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
-  await review.getByRole("radio", { name: "Jamaat times" }).check();
+  await review.getByRole("radio", { name: "Jama’ah times" }).check();
   await expect(review).toContainText("2 days with times that change");
   await expect(review).toContainText("Cell C3: “noonish” isn’t a time.");
   await expect(review.locator("td.new").first()).toHaveText("was 07:00 now 07:05");
@@ -169,7 +169,7 @@ test("Save stays under the pointer, and doesn’t save what nobody has seen", as
   await box(page, 28, "fajr_jamaat").press("Enter");
   await box(page, 28, "asr_jamaat").fill("12:00");
   await page.locator("#save").click();
-  await expect(page.locator("#dock-problems")).toContainText("Asr jamaat is before Asr begins");
+  await expect(page.locator("#dock-problems")).toContainText("Asr Jama’ah is before Asr begins");
   await page.getByRole("button", { name: "Save 1 day as they are" }).click();
   await expect(page.locator("#dock-note")).toContainText("Saved. 1 day changed.");
 });

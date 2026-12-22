@@ -42,11 +42,14 @@ app.get("/api/times", async (c) => {
 
 app.route("/admin", admin);
 
+/** What stands under the icon on a phone, where about 12 characters fit: as many whole words as that allows. */
+const shortName = (name: string): string => /^.{1,12}(?=\s|$)/.exec(name)?.[0] ?? name;
+
 /** The installed app is called what the mosque calls itself. */
 app.get("/manifest.webmanifest", async (c) => {
   // Asked for by address alone, so that a browser with an old copy doesn't get "not changed" back.
   const [file, { site }] = await Promise.all([c.env.ASSETS.fetch(new URL(c.req.url)), readPayload(c.env.DB)]);
-  const manifest = { ...(await file.json<object>()), name: site.name, short_name: site.name };
+  const manifest = { ...(await file.json<object>()), name: site.name, short_name: shortName(site.name) };
   return c.body(JSON.stringify(manifest), 200, { "content-type": "application/manifest+json", "cache-control": "no-cache" });
 });
 

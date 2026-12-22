@@ -29,11 +29,12 @@ function show(): void {
   setHtml($("clock"), `${time12(minutes)}<small>${minutes < 720 ? "am" : "pm"}</small>`);
   showHeadline(headline(table, next, ms, minutes, live.now()));
   document.body.classList.toggle("hush", silent);
-  if (next && silent) setText($("quiet"), next.name + (next.jumuah ? "" : " jamaat"));
+  if (next && silent) setText($("quiet"), next.name + (next.jumuah ? "" : " Jama’ah"));
 
   const key = `${ms} ${next?.ahead} ${next?.i} ${next?.kind}`;
   if (key !== drawn.key) {
     showTimes(day, next);
+    setText($("name"), payload.site.name);
     setText($("greg"), longDate(ms));
     setText($("hijri"), hijriText(ms, payload.site.hijriShift));
   }

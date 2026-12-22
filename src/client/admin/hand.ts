@@ -321,7 +321,7 @@ function onOfferClick(event: Event): void {
 
 /* ---------- saving ---------- */
 
-/** "Changed Isha jamaat, 1 to 14 January 2027" */
+/** "Changed Isha Jama’ah, 1 to 14 January 2027" */
 function describe(patches: readonly DayPatch[]): string {
   const fields = FIELDS.filter((f) => patches.some((p) => p[f] !== undefined));
   return `${fields.length <= 3 ? `Changed ${list(fields.map((f) => LABEL[f]))}` : "Typed in times"}, ${days(patches.map((p) => p.date))}`.slice(0, 120);

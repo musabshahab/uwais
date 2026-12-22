@@ -49,7 +49,7 @@ describe("what would change", () => {
     expect(Object.keys(rows[0]!)).toEqual(["date", ...FIELDS]);
     expect(rows[0]!.isha_jamaat).toBeNull();
     expect(added).toEqual([TUESDAY]);
-    expect(found.map((p) => [p.level, p.text])).toEqual(["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"].map((name) => ["warning", `${name} jamaat has no time`]));
+    expect(found.map((p) => [p.level, p.text])).toEqual(["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"].map((name) => ["warning", `${name} Jama’ah has no time`]));
   });
 
   test("a day that is saved already isn’t asked for the jamaats it never had", () => {
@@ -78,8 +78,8 @@ describe("errors", () => {
   });
 
   test("something that isn’t a time of day", () => {
-    expect(problems(TUESDAY, { isha_jamaat: 1680 })).toEqual(["error isha_jamaat: Isha jamaat is not a time of day"]);
-    expect(problems(TUESDAY, { asr_jamaat: 870.5 })).toEqual(["error asr_jamaat: Asr jamaat is not a time of day"]);
+    expect(problems(TUESDAY, { isha_jamaat: 1680 })).toEqual(["error isha_jamaat: Isha Jama’ah is not a time of day"]);
+    expect(problems(TUESDAY, { asr_jamaat: 870.5 })).toEqual(["error asr_jamaat: Asr Jama’ah is not a time of day"]);
     expect(problems(TUESDAY, { fajr: -1 })).toEqual(["error fajr: Fajr is not a time of day"]);
   });
 
@@ -92,14 +92,14 @@ describe("errors", () => {
 
 describe("warnings", () => {
   test.each<[string, Partial<Record<Field, number>>, string]>([
-    ["a Fajr jamaat too early", { fajr_jamaat: 405 }, "fajr_jamaat: Fajr jamaat is before Fajr begins"],
-    ["a Fajr jamaat at sunrise", { fajr_jamaat: 506 }, "fajr_jamaat: Fajr jamaat is not before sunrise"],
-    ["a Dhuhr jamaat in the morning", { dhuhr_jamaat: 45 }, "dhuhr_jamaat: Dhuhr jamaat is before Dhuhr begins"],
-    ["a Dhuhr jamaat in the time of Asr", { dhuhr_jamaat: 807 }, "dhuhr_jamaat: Dhuhr jamaat is not before Asr begins"],
-    ["an Asr jamaat at 2:30 in the night", { asr_jamaat: 150 }, "asr_jamaat: Asr jamaat is before Asr begins"],
-    ["a Maghrib jamaat in the time of Isha", { maghrib_jamaat: 1042 }, "maghrib_jamaat: Maghrib jamaat is not before Isha begins"],
-    ["an Isha jamaat before Isha", { isha_jamaat: 1041 }, "isha_jamaat: Isha jamaat is before Isha begins"],
-    ["an Isha jamaat in the small hours", { isha_jamaat: 1441 }, "isha_jamaat: Isha jamaat is more than 3 hours after Isha begins"],
+    ["a Fajr jamaat too early", { fajr_jamaat: 405 }, "fajr_jamaat: Fajr Jama’ah is before Fajr begins"],
+    ["a Fajr jamaat at sunrise", { fajr_jamaat: 506 }, "fajr_jamaat: Fajr Jama’ah is not before sunrise"],
+    ["a Dhuhr jamaat in the morning", { dhuhr_jamaat: 45 }, "dhuhr_jamaat: Dhuhr Jama’ah is before Dhuhr begins"],
+    ["a Dhuhr jamaat in the time of Asr", { dhuhr_jamaat: 807 }, "dhuhr_jamaat: Dhuhr Jama’ah is not before Asr begins"],
+    ["an Asr jamaat at 2:30 in the night", { asr_jamaat: 150 }, "asr_jamaat: Asr Jama’ah is before Asr begins"],
+    ["a Maghrib jamaat in the time of Isha", { maghrib_jamaat: 1042 }, "maghrib_jamaat: Maghrib Jama’ah is not before Isha begins"],
+    ["an Isha jamaat before Isha", { isha_jamaat: 1041 }, "isha_jamaat: Isha Jama’ah is before Isha begins"],
+    ["an Isha jamaat in the small hours", { isha_jamaat: 1441 }, "isha_jamaat: Isha Jama’ah is more than 3 hours after Isha begins"],
     ["Jumu’ah on a Tuesday", { jumuah: 765 }, "jumuah: There is a Jumu’ah time on a day that isn’t Friday. It won’t be shown"],
   ])("%s", (_, change, text) => {
     expect(problems(TUESDAY, change)).toEqual([`warning ${text}`]);

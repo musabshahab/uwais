@@ -25,9 +25,9 @@ export function comingChanges(table: Timetable, today: number): Change[] {
   return out;
 }
 
-/** "From Friday 8 January: Fajr jamaat 6:45 am, Asr jamaat 2:45 pm", one line per day that has changes. */
+/** "From Friday 8 January: Fajr Jama’ah 6:45 am, Asr Jama’ah 2:45 pm", one line per day that has changes. */
 export function changeLines(changes: Change[]): string[] {
   const days = new Map<number, string[]>();
-  for (const c of changes) days.set(c.ms, [...(days.get(c.ms) ?? []), `${c.name} jamaat ${time12(c.to, true)}`]);
+  for (const c of changes) days.set(c.ms, [...(days.get(c.ms) ?? []), `${c.name} Jama’ah ${time12(c.to, true)}`]);
   return [...days].map(([ms, parts]) => `From ${longDate(ms)}: ${parts.join(", ")}`);
 }

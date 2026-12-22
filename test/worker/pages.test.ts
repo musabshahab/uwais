@@ -23,7 +23,7 @@ test("what the office types is shown as text and never run", async () => {
   await send("POST", "/admin/api/notices", { label: nasty, title: nasty, body: nasty, tv: nasty });
   for (const path of [...PAGES, "/no-such-page"]) {
     const html = await (await get(path)).text();
-    expect(html).not.toContain("<img");
+    expect(html).not.toContain("<img src=x");
     expect(html).not.toContain("</script><");
   }
   expect(dataOf(await (await get("/")).text())).toMatchObject({ site: { name: nasty }, notices: [{ title: nasty, body: nasty }] });
@@ -35,12 +35,17 @@ test.each(["/no-such-page", "/index.html", "/tv.html", "/404", "/404.html", "/ti
   expect(await response.text()).toContain("There’s nothing here");
 });
 
-test("the installed app is called what the mosque calls itself", async () => {
-  await send("PUT", "/admin/api/site", { name: "Masjid Test" });
+test.each([
+  ["Masjid Test", "Masjid Test"],
+  ["UWAIS Foundation", "UWAIS"],
+  ["The Mosque of Uwais", "The Mosque"],
+  ["Uwais-Foundation", "Uwais-Foundation"],
+])("the installed app is called what the mosque calls itself: %s", async (name, short) => {
+  await send("PUT", "/admin/api/site", { name });
   // A browser that has the old manifest must hear of the new name too.
   const response = await get("/manifest.webmanifest", { "if-none-match": '"1"' });
   expect(response.headers.get("content-type")).toBe("application/manifest+json");
-  expect(await response.json()).toMatchObject({ name: "Masjid Test", short_name: "Masjid Test", start_url: "/", display: "standalone" });
+  expect(await response.json()).toMatchObject({ name, short_name: short, start_url: "/", display: "standalone" });
 });
 
 test("a file that is missing for a moment, while a new version goes live, is asked for again next time", async () => {

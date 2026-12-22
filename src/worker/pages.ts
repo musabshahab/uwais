@@ -84,8 +84,11 @@ const nav = (here: string): string =>
   [["/", "Today"], ["/timetable", "Month"]].map(([href, name]) =>
     `<a href="${href}"${href === here ? ' aria-current="page"' : ""}>${name}</a>`).join("");
 
+/** The name is always written beside the logo, so the logo itself needs no words for screen readers. */
+const LOGO = `<img src="/logo.svg" alt="" width="44" height="44">`;
+
 const bar = (site: Site, here: string): string =>
-  `<header class="bar"><a class="name" href="/">${escape(site.name)}</a><nav aria-label="Main">${nav(here)}</nav></header>`;
+  `<header class="bar"><a class="name" href="/">${LOGO}<span>${escape(site.name)}</span></a><nav aria-label="Main">${nav(here)}</nav></header>`;
 
 function timesTable(day: Day, next: Next | null, buttons: boolean): string {
   const on = next?.ahead === 0 ? next.i : -1;
@@ -95,7 +98,7 @@ function timesTable(day: Day, next: Next | null, buttons: boolean): string {
   const time = (t: number | null | undefined): string => (t == null ? "" : time12(t));
   return `<div class="times" role="table" aria-label="Prayer times" id="times">${
     row("hd", "", (i) => (buttons ? `<button type="button" data-go="${i}">${day.names[i]}</button>` : `<span>${day.names[i]}</span>`), "columnheader")}${
-    row("be", "Begins", (i) => time(day.begins[i]))}${row("ja", "Jamaat", (i) => time(day.jamaat[i]))}</div>`;
+    row("be", "Begins", (i) => time(day.begins[i]))}${row("ja", "Jama’ah", (i) => time(day.jamaat[i]))}</div>`;
 }
 
 function scene(m: Moment, tv: boolean): string {
@@ -106,7 +109,7 @@ function scene(m: Moment, tv: boolean): string {
 <svg id="path" aria-hidden="true"></svg><svg id="town" aria-hidden="true" viewBox="0 0 2200 160" preserveAspectRatio="xMidYMax slice"></svg>
 ${tv ? "" : bar(m.site, "/")}
 <div class="say">
-${tv ? `<p class="clock" id="clock">${clock}</p>` : ""}
+${tv ? `<p class="clock" id="clock">${clock}</p><p class="brand">${LOGO}<span id="name">${escape(m.site.name)}</span></p>` : ""}
 <div class="next"><h1><span id="what">${m.head.what}</span> <span id="until">${untilHtml(m.head)}</span></h1><p class="when" id="when">${m.head.detail}</p></div>
 <div class="day"><p><b id="greg">${longDate(m.day.ms)}</b><span id="hijri">${hijriText(m.day.ms, m.site.hijriShift)}</span></p>
 <svg id="moon" viewBox="-32 -32 64 64" role="img" aria-label="Tonight’s moon"></svg>
@@ -132,14 +135,14 @@ function foot(site: Site): string {
 const summary = (day: Day): string =>
   day.known
     ? `${longDate(day.ms)}: ` + [0, 2, 3, 4, 5].map((i) => `${day.names[i]} ${time12((day.jamaat[i] ?? day.begins[i])!, true)}`).join(", ") + "."
-    : "Prayer and jamaat times.";
+    : "Prayer and Jama’ah times.";
 
 export async function todayPage(c: C): Promise<Response> {
   const payload = await readPayload(c.env.DB), m = momentOf(payload, c.req.query("date"));
   const today = m.table.day(ukClock(Date.now()).day);
   return send(c, "/", {
     title: `${payload.site.name}: prayer times today`,
-    description: `Jamaat times for ${summary(today)}`,
+    description: `Jama’ah times for ${summary(today)}`,
     style: paletteStyle(m),
     main: `${scene(m, false)}<div id="below">${belowTheSky(m.table, payload.notices, today.ms)}</div>`,
     footer: foot(payload.site),
@@ -156,10 +159,10 @@ export async function timetablePage(c: C): Promise<Response> {
   const p = paletteAt(table.day(clock.day), clock.minutes, true);
   return send(c, "/timetable", {
     title: `${title} timetable, ${payload.site.name}`,
-    description: `Beginning and jamaat times for every day of ${title}.`,
+    description: `Beginning and Jama’ah times for every day of ${title}.`,
     style: paletteStyle(momentOf(payload)),
     main: `<div class="mhead" id="mhead" style="background:${gradient(p.stops.slice(0, 2), [0, 1])}">${bar(payload.site, "/timetable")}
-<div class="mtitle"><div><h1 id="mname">${title}</h1><p><span id="msub">${note}</span><span class="key"> Light figures are when each prayer begins, bold figures are jamaat.</span></p></div>
+<div class="mtitle"><div><h1 id="mname">${title}</h1><p><span id="msub">${note}</span><span class="key"> Light figures are when each prayer begins, bold figures are Jama’ah.</span></p></div>
 <div class="mnav"><button type="button" id="mprev">Previous<span> month</span></button><button type="button" id="mtoday">Today</button><button type="button" id="mnext">Next<span> month</span></button><button type="button" id="mprint">Print</button></div></div></div>
 <div class="mt" role="table" aria-label="Monthly timetable" id="mt">${monthTable(table, month, clock.day, shift)}</div>
 <p class="mnote">Each row is coloured by the sky at that prayer on that day. Choose a date to see its sun path.</p>`,

@@ -1,20 +1,21 @@
-# Uwais
+# UWAIS Foundation
 
-The mosque's website: today's prayer and jamaat times under a sky that follows the sun, a monthly timetable, a screen for the TV in the hall, and an admin page where the times are added and changed from Excel or CSV files. It can be installed as an app and works without a connection.
+The mosque's website: today's prayer and Jama’ah times under a sky that follows the sun, a monthly timetable, a screen for the TV in the hall, and an admin page where the times are added and changed from Excel or CSV files. It can be installed as an app and works without a connection.
 
 | Page | What it is |
 | --- | --- |
-| `/` | Today: countdown to the next jamaat, all times, Jumu’ah, changes this week, announcements |
+| `/` | Today: countdown to the next Jama’ah, all times, Jumu’ah, changes this week, announcements |
 | `/timetable` | A month at a time. Prints on one sheet of A4 |
 | `/tv` | The wall screen. Open it on the TV and leave it |
 | `/admin` | Import and change times, write announcements, edit the mosque's details |
 
 ## Rules the mosque set
 
-- The countdown is to the **jamaat** of each prayer, always with seconds. Only Maghrib counts down to its athan first, and then to its jamaat.
+- The countdown is to the **Jama’ah** of each prayer, always with seconds. Only Maghrib counts down to its Athan first, and then to its Jama’ah.
 - On Fridays Jumu’ah takes the place of Dhuhr.
-- When a jamaat starts, the TV asks for phones to be silenced for 2 minutes. The length can be changed on the admin page.
+- When a Jama’ah starts, the TV asks for phones to be silenced for 2 minutes. The length can be changed on the admin page.
 - Everything is in English.
+- The name is UWAIS Foundation, and the spellings people see are Jama’ah and Athan. Spreadsheets can spell them any way.
 
 ## Setting up the TV
 
@@ -27,6 +28,7 @@ One Cloudflare Worker (`src/worker`, Hono) serves everything. It writes the time
 - **Times** are minutes after midnight on the UK clock. Pages and TVs show UK time whatever their own clock or time zone says.
 - **The sky** is drawn from the sun's height, worked out in `src/shared/sun.ts` and fitted to each day's own sunrise and Maghrib. It is only a picture: no time shown to anyone is calculated.
 - **Spreadsheets** are read in the browser by `src/shared/sheet.ts`, which copes with most layouts, and checked by `src/shared/check.ts` both there and on the server.
+- **The logo** is `public/logo.svg`. After changing it, run `node scripts/make-icons.ts` to draw the app icons and the link preview again.
 - **The TV page** has to run on browsers as old as Chromium 68, so `tv.ts`, `tv.css` and the code they share avoid newer features.
 - **Signing in** to `/admin` is done by Cloudflare Access. The Worker checks its token as well (`src/worker/access.ts`). The dev server skips this, and no build does, whatever its settings.
 

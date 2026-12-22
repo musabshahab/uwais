@@ -20,29 +20,29 @@ async function openAt(page: Page, path: string, time: string, serverTime = time)
 
 const words = (page: Page): Promise<string> => page.locator("h1").innerText().then((t) => t.replace(/\s+/g, " "));
 
-test("counts down to the jamaat, with seconds", async ({ page }) => {
+test("counts down to the Jama’ah, with seconds", async ({ page }) => {
   await openAt(page, "/", "2027-01-14T11:00:00Z");
-  expect(await words(page)).toMatch(/^Dhuhr jamaat in 1\s?h 44\s?min 5\d\s?s$/);
-  await expect(page.locator("#when")).toHaveText("Begins 12:20 pm, jamaat 12:45 pm");
+  expect(await words(page)).toMatch(/^Dhuhr Jama’ah in 1\s?h 44\s?min 5\d\s?s$/);
+  await expect(page.locator("#when")).toHaveText("Begins 12:20 pm, Jama’ah 12:45 pm");
 });
 
-test("the TV counts Maghrib to its athan, then to its jamaat, then asks for silence for two minutes", async ({ page }) => {
+test("the TV counts Maghrib to its Athan, then to its Jama’ah, then asks for silence for two minutes", async ({ page }) => {
   await openAt(page, "/tv", "2027-01-14T16:09:50Z");
-  expect(await words(page)).toMatch(/^Maghrib athan in \d\s?s$/);
+  expect(await words(page)).toMatch(/^Maghrib Athan in \d\s?s$/);
   await page.clock.fastForward(12_000);
-  expect(await words(page)).toMatch(/^Maghrib jamaat in 4\s?min \d\d\s?s$/);
+  expect(await words(page)).toMatch(/^Maghrib Jama’ah in 4\s?min \d\d\s?s$/);
 
   const silence = page.getByText("Please put your phone on silent");
   await page.clock.fastForward("04:40");
   await expect(silence).toBeHidden();
   await page.clock.fastForward(20_000);
   await expect(silence).toBeVisible();
-  await expect(page.locator("#quiet")).toHaveText("Maghrib jamaat");
+  await expect(page.locator("#quiet")).toHaveText("Maghrib Jama’ah");
   await page.clock.fastForward("01:40");
   await expect(silence).toBeVisible();
   await page.clock.fastForward(25_000);
   await expect(silence).toBeHidden();
-  expect(await words(page)).toMatch(/^Isha jamaat in /);
+  expect(await words(page)).toMatch(/^Isha Jama’ah in /);
 });
 
 test("Friday counts down to Jumu’ah instead of Dhuhr", async ({ page }) => {
@@ -96,7 +96,7 @@ for (const [width, height] of [[1920, 1080], [1280, 720], [1080, 1920]] as const
       for (const wait of [11_000, 1000]) await page.clock.fastForward(wait);
     }
     const all = [...seen].join("; ");
-    for (const change of ["Fajr", "Dhuhr", "Asr", "Isha"]) expect(all).toMatch(new RegExp(`From Sunday 28 March: [^;]*${change} jamaat`));
+    for (const change of ["Fajr", "Dhuhr", "Asr", "Isha"]) expect(all).toMatch(new RegExp(`From Sunday 28 March: [^;]*${change} Jama’ah`));
   });
 }
 
@@ -120,7 +120,7 @@ test("an open page shows a new announcement and a changed jamaat", async ({ page
   await page.unroute("**/api/times*");
   await page.route("**/api/times*", async (route) => {
     const news = await (await route.fetch({ url: route.request().url().replace(/\?.*/, "") })).json();
-    // The tenth value of a day is the Asr jamaat.
+    // The tenth value of a day is the Asr Jama’ah.
     for (const day of news.days) if (day[0] === "2027-01-14") day[9] = 14 * 60 + 20;
     const notice = { id: 1, label: "Tonight", title: "Community dinner", body: "All are welcome.", tv: "", sky: "day", from: null, until: null };
     const plain = { ...notice, id: 2, label: "", title: "Weekend class" };
@@ -132,6 +132,27 @@ test("an open page shows a new announcement and a changed jamaat", async ({ page
   // A label is a dark patch on the picture, and there is none without words.
   await expect(page.locator(".strip span").first()).toBeVisible();
   await expect(page.locator(".strip span").last()).toBeHidden();
+});
+
+test("the logo and the name are on every page, and clear of the words on the TV", async ({ page }) => {
+  for (const path of ["/", "/timetable", "/no-such-page", "/tv"]) {
+    await page.goto(path);
+    const brand = page.locator(path === "/tv" ? ".brand" : ".name");
+    await expect(brand).toHaveText("UWAIS Foundation");
+    expect(await brand.locator("img").evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth))).toBeGreaterThan(0);
+  }
+  // The widest headline, and the widest clock.
+  for (const time of ["2027-01-14T16:11:00Z", "2027-01-14T12:35:00Z"]) {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await openAt(page, "/tv", time);
+    const [brand, clock, what] = await Promise.all([".brand", "#clock", "#what"].map((sel) => page.locator(sel).evaluate((e) => {
+      const range = document.createRange();
+      range.selectNodeContents(e);
+      return Array.from(range.getClientRects()).reduce(([l, r], box) => [Math.min(l, box.left), Math.max(r, box.right)], [1e4, 0]);
+    })));
+    expect(brand![0]).toBeGreaterThan(clock![1]! + 20);
+    expect(brand![1]).toBeLessThan(what![0]! - 20);
+  }
 });
 
 test("no two things on a page have the same name", async ({ page }) => {

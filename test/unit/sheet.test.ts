@@ -231,6 +231,10 @@ describe("what plain columns hold", () => {
     expect(fields(read(table("Fajr Athan", "Fajr", "Asr Athan", "Asr"), undefined, "Athan"))).toEqual(["fajr", "fajr_jamaat", "asr", "asr_jamaat"]);
   });
 
+  test.each(["Jama’ah", "Jama'ah", "Jamaah", "jamaat", "Jamā‘at", "Jamat", "Iqamah"])("“Fajr %s” is not when Fajr begins", (word) => {
+    expect(fields(read(table("Fajr", `Fajr ${word}`, "Jumu’ah Athan", `Jumu’ah ${word}`, "Asr", word)))).toEqual(["fajr", "fajr_jamaat", "jumuah", "asr", "asr_jamaat"]);
+  });
+
   test("jamaat columns elsewhere in the sheet leave the plain ones to be beginnings", () => {
     expect(meaning(table("Fajr", "Asr", "Isha Jamaat"))).toEqual(["begins", true]);
   });

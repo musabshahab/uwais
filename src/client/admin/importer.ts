@@ -183,8 +183,8 @@ function questions(): string {
       field(`Which year are the dates${where} in?`, "The dates in this file have no year.", [...new Set([s.likelyYear ?? now, now, now + 1, now + 2])].sort().map((y) => radio(i, "year", String(y), String(y), (year ?? s.likelyYear) === y)).join(""));
     }
     if (s.asks.meaning) {
-      field(`Are the times${where} beginning times or jamaat times?`, example(s),
-        radio(i, "meaning", "begins", "Beginning times", meaning === "begins") + radio(i, "meaning", "jamaat", "Jamaat times", meaning === "jamaat"));
+      field(`Are the times${where} beginning times or Jama’ah times?`, example(s),
+        radio(i, "meaning", "begins", "Beginning times", meaning === "begins") + radio(i, "meaning", "jamaat", "Jama’ah times", meaning === "jamaat"));
     }
   });
   clashes.forEach((c, i) => {
@@ -200,7 +200,7 @@ function example(s: OpenSheet): string {
   const first = s.reading.patches[0];
   if (!first) return "";
   const plain = s.reading.columns.filter((c) => c.field !== "jumuah" && first[c.field] !== undefined).slice(0, 5);
-  return `It has ${list(plain.map((c) => `${LABEL[c.field].replace(" jamaat", "")} at ${time24(first[c.field]!)}`))} on ${dateOf(first.date)}.`;
+  return `It has ${list(plain.map((c) => `${LABEL[c.field].replace(" Jama’ah", "")} at ${time24(first[c.field]!)}`))} on ${dateOf(first.date)}.`;
 }
 
 function sheetList(file: string, titled: boolean): string {
@@ -210,10 +210,10 @@ function sheetList(file: string, titled: boolean): string {
     if (!r.readable) return `<li class="left-out"><p>${name}</p><p>No dates and prayer times here, so it is left out.</p></li>`;
     const dates = r.patches.map((p) => p.date).sort();
     const about = `${name}<br>${unanswered(s) ? "Waiting for your answer above" : dates.length ? `${count(dates.length, "day")}, ${span(dates[0]!, dates.at(-1)!)}` : "No days"}`;
-    const names = (fields: readonly Field[]): string => list(fields.filter((f) => r.columns.some((c) => c.field === f)).map((f) => LABEL[f].replace(" jamaat", "")));
+    const names = (fields: readonly Field[]): string => list(fields.filter((f) => r.columns.some((c) => c.field === f)).map((f) => LABEL[f].replace(" Jama’ah", "")));
     const begins = names(BEGINS), jamaat = names([...JAMAAT, "jumuah"]);
     const read = s.asks.meaning && !s.options.meaning ? `<p>Times for ${names(FIELDS)}.</p>`
-      : (begins && `<p>Beginning times: ${begins}.</p>`) + (jamaat && `<p>Jamaat times: ${jamaat}.</p>`);
+      : (begins && `<p>Beginning times: ${begins}.</p>`) + (jamaat && `<p>Jama’ah times: ${jamaat}.</p>`);
     const columns = r.columns.map((c) => `<li>“${escape(c.heading)}” is ${LABEL[c.field]}${c.field === "sunrise" || c.field === "jumuah" || c.field.endsWith("_jamaat") ? "" : " begins"}</li>`).join("");
     return `<li>${several ? `<label class="choice"><input type="checkbox" id="use-${i}" data-use="${i}"${s.use ? " checked" : ""}> <span>${about}</span></label>` : `<p>${about}</p>`}
 <div>${read}</div>
