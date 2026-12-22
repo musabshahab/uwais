@@ -1,0 +1,178 @@
+/** Announcements on the site and the TV: the list, and the form to write one. */
+
+import { escape } from "../../shared/html.ts";
+import { MAX_NOTICE, type Notice, type NoticeSky } from "../../shared/site.ts";
+import { $ } from "../dom.ts";
+import { deleteNotice, saveNotice, SignedOut } from "./api.ts";
+import { field } from "./field.ts";
+import { ask, busy, fail, guard, note } from "./notes.ts";
+import { dateOf, today } from "./say.ts";
+import { load, onLoad, store } from "./store.ts";
+
+const SKIES: [NoticeSky, string][] = [["dawn", "Dawn"], ["day", "Day"], ["sunset", "Sunset"], ["night", "Night"]];
+type Draft = Omit<Notice, "id">;
+const EMPTY: Draft = { label: "", title: "", body: "", tv: "", sky: "day", from: null, until: null };
+
+/** The announcement in the form: its id, or null for a new one. Undefined while the form is closed. */
+let editing: number | null | undefined;
+let started = "";
+
+export function startAnnouncements(): void {
+  $("announcements").innerHTML = `<div class="part-head"><p>These show on the website under the prayer times, and as one line each on the TV.</p><button type="button" class="button first" id="new-notice">Write an announcement</button></div>
+<p id="notice-note" class="note" hidden></p><div id="notice-form" hidden></div><div id="notice-list"></div>`;
+  $("new-notice").addEventListener("click", () => openForm(null));
+  $("notice-list").addEventListener("click", (e) => {
+    const button = (e.target as Element).closest<HTMLButtonElement>("button[data-id]"), id = Number(button?.dataset.id);
+    if (button?.dataset.do === "edit") openForm(id);
+    if (button?.dataset.do === "delete") void remove(button, id);
+  });
+  guard(changed);
+  onLoad(drawList);
+}
+
+/* ---------- the list ---------- */
+
+type When = "now" | "soon" | "over";
+const whenOf = (n: Notice, now: string): When => (n.until && n.until < now ? "over" : n.from && n.from > now ? "soon" : "now");
+const TITLES: Record<When, string> = { now: "Showing now", soon: "Coming up", over: "Finished" };
+
+function datesOf(n: Notice, when: When): string {
+  if (when === "over") return `Finished on ${dateOf(n.until!)}`;
+  if (when === "soon") return `Shows from ${dateOf(n.from!)}${n.until ? ` to ${dateOf(n.until)}` : ""}`;
+  return n.until ? `Showing until ${dateOf(n.until)}` : "Showing until you delete it or give it a last day";
+}
+
+function drawList(): void {
+  const now = today(), { notices } = store;
+  $("notice-list").innerHTML = notices.length ? (["now", "soon", "over"] as const).map((when) => {
+    const some = notices.filter((n) => whenOf(n, now) === when);
+    return some.length ? `<section><h2>${TITLES[when]}</h2><ul class="notices">${some.map((n) => `<li><span class="strip ${n.sky}" aria-hidden="true"></span>
+<div><h3>${escape(n.title)}</h3><p class="soft">${datesOf(n, when)}${n.label ? `. Over the picture: “${escape(n.label)}”` : ""}</p>${n.body ? `<div class="body">${paragraphs(n.body)}</div>` : ""}<p class="soft">On the TV: ${escape(n.tv || n.title)}</p></div>
+<div class="actions"><button type="button" class="button" data-do="edit" data-id="${n.id}" aria-label="Edit ${escape(n.title)}">Edit</button><button type="button" class="button" data-do="delete" data-id="${n.id}" aria-label="Delete ${escape(n.title)}">Delete</button></div><div class="row-ask" hidden></div></li>`).join("")}</ul></section>` : "";
+  }).join("") : `<p class="nothing">There are no announcements. The website leaves the space out until there is one.</p>`;
+}
+
+const paragraphs = (body: string): string => body.split(/\n{2,}/).filter(Boolean).map((p) => `<p>${escape(p).replace(/\n/g, "<br>")}</p>`).join("");
+
+async function remove(button: HTMLButtonElement, id: number): Promise<void> {
+  const notice = store.notices.find((n) => n.id === id), row = button.closest("li")!;
+  if (!notice || !(await ask(row.querySelector<HTMLElement>(".row-ask")!, `Delete “${notice.title}”? It can’t be brought back.`, "Delete it", "Keep it"))) return;
+  try {
+    await busy(button, "Deleting", () => deleteNotice(id));
+    if (editing === id) closeForm();
+    await showSaved(`Deleted “${notice.title}”.`);
+  } catch (error) {
+    fail($("notice-note"), error);
+  }
+}
+
+/** Reads the list again and says what was done. By now it is done, even if the list can't be read, and nobody should do it a second time. */
+async function showSaved(done: string): Promise<void> {
+  const place = $("notice-note");
+  try {
+    await load();
+    note(place, done);
+  } catch (error) {
+    fail(place, error);
+    note(place, `${done} The list below couldn’t be read again, so reload the page to see the change.`, "wrong");
+    // That has shown the way back in, and put the focus there.
+    if (error instanceof SignedOut) return;
+  }
+  $("new-notice").focus();
+}
+
+/* ---------- the form ---------- */
+
+function openForm(id: number | null): void {
+  const n: Draft = store.notices.find((x) => x.id === id) ?? EMPTY;
+  editing = id;
+  note($("notice-note"), "");
+  const place = $("notice-form");
+  place.innerHTML = `<form class="form" novalidate><h2>${id == null ? "New announcement" : "Edit announcement"}</h2>
+<div class="two"><div class="fields">
+${field({ name: "title", label: "Title", value: n.title, attributes: 'maxlength="90"' })}
+${field({ name: "body", label: "Text", help: "Leave an empty line to start a new paragraph.", value: n.body, rows: 6 })}
+${field({ name: "label", label: "A few words over the picture", help: "Such as when it happens: “Saturday 9 January, after Asr”. You can leave it empty.", value: n.label, attributes: 'maxlength="40"' })}
+${field({ name: "tv", label: "One line for the TV", help: "Left empty, the TV shows the title.", value: n.tv, attributes: 'maxlength="140"' })}
+<div class="pair">${field({ name: "from", label: "First day to show it", help: "Empty means straight away. Until then it is hidden, but not secret.", value: n.from ?? "", attributes: 'type="date"' })}
+${field({ name: "until", label: "Last day to show it", help: "Empty means until you delete it.", value: n.until ?? "", attributes: 'type="date"' })}</div>
+</div><div>
+<fieldset class="skies"><legend>Picture</legend>${SKIES.map(([sky, name]) => `<label><input type="radio" name="sky" value="${sky}"${n.sky === sky ? " checked" : ""}><span class="strip ${sky}"></span>${name}</label>`).join("")}</fieldset>
+<div class="preview" aria-hidden="true"><p class="soft">On the website</p><div class="strip"><span></span></div><h3></h3><div class="body"></div></div>
+</div></div>
+<p id="form-note" class="note" hidden></p><div class="actions"><button type="submit" class="button first">${id == null ? "Add this announcement" : "Save the changes"}</button><button type="button" class="button" id="form-close">Cancel</button></div><div id="form-ask" hidden></div></form>`;
+  place.hidden = false;
+  $("new-notice").hidden = $("notice-list").hidden = true;
+  const form = place.querySelector("form")!;
+  started = JSON.stringify(read());
+  form.addEventListener("input", preview);
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    void save(form.querySelector<HTMLButtonElement>("[type=submit]")!);
+  });
+  $("form-close").addEventListener("click", () => void cancel());
+  preview();
+  scrollTo(0, 0);
+  form.querySelector<HTMLInputElement>("[name=title]")!.focus({ preventScroll: true });
+}
+
+function closeForm(): void {
+  editing = undefined;
+  $("notice-form").hidden = true;
+  $("notice-form").innerHTML = "";
+  $("new-notice").hidden = $("notice-list").hidden = false;
+}
+
+function read(): Draft {
+  const data = new FormData($("notice-form").querySelector("form")!);
+  const text = (name: string): string => String(data.get(name) ?? "").replace(/\r\n/g, "\n").trim();
+  return { title: text("title"), body: text("body"), label: text("label"), tv: text("tv"), sky: text("sky") as NoticeSky, from: text("from") || null, until: text("until") || null };
+}
+
+const changed = (): boolean => editing !== undefined && JSON.stringify(read()) !== started;
+
+function preview(): void {
+  const n = read(), place = $("notice-form").querySelector(".preview")!;
+  const strip = place.querySelector(".strip")!;
+  strip.className = `strip ${n.sky}`;
+  strip.firstElementChild!.textContent = n.label;
+  place.querySelector("h3")!.textContent = n.title || "Your title";
+  place.querySelector(".body")!.innerHTML = paragraphs(n.body);
+}
+
+async function cancel(): Promise<void> {
+  if (changed() && !(await ask($("form-ask"), "Leave without saving this announcement?", "Leave without saving", "Keep writing"))) return;
+  closeForm();
+  $("new-notice").focus();
+}
+
+async function save(button: HTMLButtonElement): Promise<void> {
+  const notice = read(), place = $("form-note"), id = editing ?? null;
+  const over = notice.body.length - MAX_NOTICE;
+  // A date without its year reads as no date at all, and one with two figures for its year as Roman times.
+  const undated = ["from", "until"].find((name) => {
+    const box = button.form!.querySelector<HTMLInputElement>(`[name=${name}]`)!;
+    return box.validity.badInput || (box.value && box.value < "2000");
+  });
+  const wrong = !notice.title ? ["title", "Give the announcement a title."]
+    : over > 0 ? ["body", `This is ${over.toLocaleString("en-GB")} ${over === 1 ? "character" : "characters"} too long. Shorten it to ${MAX_NOTICE.toLocaleString("en-GB")}.`]
+    : undated ? [undated, "This date isn’t finished. Give it a day, a month and a year such as 2027."]
+    : notice.from && notice.until && notice.until < notice.from ? ["until", "The last day is before the first day. Change one of them."] : null;
+  if (wrong) {
+    const box = button.form!.querySelector<HTMLElement>(`[name=${wrong[0]!}]`)!;
+    box.closest(".field")!.append(place);
+    note(place, wrong[1]!, "wrong");
+    return box.focus();
+  }
+  button.parentElement!.before(place);
+  note(place, "");
+  try {
+    await busy(button, "Saving", () => saveNotice(id, notice));
+  } catch (error) {
+    return fail(place, error);
+  }
+  closeForm();
+  const now = today();
+  await showSaved(`Saved “${notice.title}”. ${notice.until && notice.until < now ? "Its last day has passed, so it isn’t showing."
+    : notice.from && notice.from > now ? `It will show from ${dateOf(notice.from)}.` : "It is on the website and the TV now."}`);
+}

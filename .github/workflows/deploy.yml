@@ -1,0 +1,92 @@
+name: Deploy
+
+# Pull requests: build, test and validate. Nothing is uploaded.
+# Pushes to main: the same checks, then deploy to Cloudflare.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  # Never interrupt a deploy that has started; only superseded PR checks.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CF_SEND_TELEMETRY: "false"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test --if-present
+      - name: Validate the build for Cloudflare
+        run: npx cf deploy --prebuilt --dry-run
+
+  # The pages themselves, opened in a browser with a local server and database. No key is needed or given.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CF_SEND_TELEMETRY: "false"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run db:local
+      - run: npm run load -- seed/2026-12.csv seed/2027.csv
+      - run: npm run e2e
+
+  deploy:
+    needs: [check, browser]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The deploy key can be kept in this environment, which can be set to accept only main.
+    # Until then it is read from the repository's secrets.
+    environment: production
+    env:
+      CF_SEND_TELEMETRY: "false"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+
+      # Only this step sees the deploy key.
+      - name: Apply database migrations and deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Add CLOUDFLARE_API_TOKEN under Settings > Secrets and variables > Actions, then re-run this job."
+            exit 1
+          fi
+          npm run deploy
+
+      - name: Check the site answers
+        run: curl --fail --silent --show-error --output /dev/null --retry 5 --retry-all-errors --retry-delay 5 https://uwais.lab47x.workers.dev/
