@@ -18,11 +18,14 @@ const watchers: (() => void)[] = [];
 export const onLoad = (watcher: () => void): void => void watchers.push(watcher);
 
 let version = -1;
+let asked = 0;
 
 /** Reads everything again. With `onlyNews` nothing is drawn again unless something was saved since, here or by someone else. */
 export async function load(onlyNews = false): Promise<void> {
-  const state = await readState();
+  const mine = ++asked, state = await readState();
   reconnected();
+  // The server may have written this before something that has been saved, or read, in the meantime.
+  if (mine !== asked) return;
   if (onlyNews && state.version === version) return;
   version = state.version;
   store.who = state.who;
@@ -76,6 +79,10 @@ export const holds = (patches: readonly DayPatch[]): boolean =>
 
 /** Puts times that were saved into the timetable, so that this page shows them even if it can’t read everything again. */
 export function keep(patches: readonly DayPatch[]): void {
+  asked++;
   const { rows } = plan(store.days, patches);
   store.days = new Map([...store.days.values(), ...rows].map((r) => [r.date, r] as const).sort(([a], [b]) => (a < b ? -1 : 1)));
 }
+
+/** For when typed work is thrown away: what the page then shows as saved had better be so. */
+export const catchUp = (): Promise<void> => load(true).catch((error: unknown) => fellBehind(error, load));

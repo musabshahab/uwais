@@ -10,7 +10,7 @@ import { Edits, groupProblems } from "./edits.ts";
 import { boxId, boxText, changeCount, dayForm, daysOver, isMissing, monthTable, neighbour, paint } from "./grid.ts";
 import { ask, busy, fail, guard, note } from "./notes.ts";
 import { count, dateOf, dayOf, days, list, monthOf, savedDays, shortDateOf, shortDayOf, today, where } from "./say.ts";
-import { holds, keep, onLoad, saveAndLoad, store } from "./store.ts";
+import { catchUp, holds, keep, onLoad, saveAndLoad, store } from "./store.ts";
 import { readTyped } from "./typed.ts";
 
 const wide = matchMedia("(min-width: 744px)");
@@ -330,7 +330,8 @@ function describe(patches: readonly DayPatch[]): string {
 }
 
 async function save(): Promise<void> {
-  const patches = edits.patches, what = describe(patches);
+  const patches = edits.patches, what = describe(patches), discard = $<HTMLButtonElement>("discard");
+  discard.disabled = true;
   try {
     await saveAndLoad({
       send: () => busy($<HTMLButtonElement>("save"), "Saving", () => saveDays(what, patches)),
@@ -346,6 +347,8 @@ async function save(): Promise<void> {
   } catch (error) {
     fail($("dock-note"), error);
     $("dock-note").dataset.for = "failed";
+  } finally {
+    discard.disabled = false;
   }
 }
 
@@ -358,6 +361,7 @@ async function discard(): Promise<void> {
   offer = null;
   say("");
   render();
+  void catchUp();
 }
 
 /** After an import: the month on show, if it changed, or else the first month that did. */

@@ -83,6 +83,9 @@ async function save(form: HTMLFormElement): Promise<void> {
     }));
     note($("details-note"), "Saved. The website and the TV show the new details.");
   } catch (error) {
+    // These may have been saved or not, so next time they are sent whatever is in their boxes by then.
+    for (const name of Object.keys(news) as (keyof Site)[]) delete (before as Partial<Typed>)[name];
+    started = JSON.stringify(before);
     fail($("details-note"), error);
   }
 }

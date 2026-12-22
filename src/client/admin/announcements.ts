@@ -16,6 +16,8 @@ const EMPTY: Draft = { label: "", title: "", body: "", tv: "", sky: "day", from:
 /** The announcement in the form: its id, or null for a new one. Undefined while the form is closed. */
 let editing: number | null | undefined;
 let started = "";
+/** Counts the presses on Edit, because only the last one opens a form. */
+let presses = 0;
 
 export function startAnnouncements(): void {
   $("announcements").innerHTML = `<div class="part-head"><p>These show on the website under the prayer times, and as one line each on the TV.</p><button type="button" class="button first" id="new-notice">Write an announcement</button></div>
@@ -80,12 +82,14 @@ function showDone(text: string): void {
 
 /** The form saves all of an announcement, so it has to start from the one that is saved now and not from an older one. */
 async function edit(button: HTMLButtonElement, id: number): Promise<void> {
+  const press = ++presses;
   try {
     await busy(button, "Opening", () => load(true));
   } catch (error) {
     return fail($("notice-note"), error);
   }
-  if (editing !== undefined) return;
+  // Someone who has gone on to something else in the meantime is left alone.
+  if (press !== presses || editing !== undefined || $("announcements").hidden) return;
   if (store.notices.some((n) => n.id === id)) openForm(id);
   else note($("notice-note"), "Someone has deleted this announcement.", "wrong");
 }
@@ -176,11 +180,21 @@ async function save(button: HTMLButtonElement): Promise<void> {
   }
   button.parentElement!.before(place);
   note(place, "");
+  // Only what was changed here, so that what someone else has changed since the form was opened stays.
+  const before = JSON.parse(started) as Partial<Draft>;
+  const mine = Object.fromEntries(Object.entries(notice).filter(([name, value]) => value !== before[name as keyof Draft])) as Partial<Draft>;
   // Held until it is known how it went, because the form closes then and whatever was typed in the meantime would be lost.
   $("notice-form").inert = true;
   try {
     await busy(button, "Saving", () => saveAndLoad({
-      send: () => saveNotice(id, notice),
+      async send() {
+        if (id != null) {
+          await load(true);
+          const { id: _, ...now }: Partial<Notice> = store.notices.find((n) => n.id === id) ?? {};
+          Object.assign(notice, now, mine);
+        }
+        return saveNotice(id, notice);
+      },
       isSaved: () => store.notices.some((n) => (id ?? n.id) === n.id && (Object.keys(notice) as (keyof Draft)[]).every((name) => n[name] === notice[name])),
       settled() {
         closeForm();
@@ -191,7 +205,19 @@ async function save(button: HTMLButtonElement): Promise<void> {
     }));
   } catch (error) {
     $("notice-form").inert = false;
+    // These may have been saved or not, so next time they count as changed here whatever they are by then.
+    for (const name of Object.keys(mine) as (keyof Draft)[]) delete before[name];
+    started = JSON.stringify(before);
+    if (id != null && !store.notices.some((n) => n.id === id)) becomeNew(button);
     button.focus();
     fail(place, error);
   }
+}
+
+/** Someone else has deleted the announcement in the form, so what is in it can only be added. */
+function becomeNew(button: HTMLButtonElement): void {
+  editing = null;
+  started = "{}";
+  $("notice-form").querySelector("h2")!.textContent = "New announcement";
+  button.textContent = "Add this announcement";
 }
