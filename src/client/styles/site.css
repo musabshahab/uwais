@@ -76,6 +76,7 @@ h3 { font-size: 25px; line-height: 1.2; font-weight: 700; }
 .strip { height: clamp(96px, 11vw, 150px); display: flex; align-items: flex-start; padding: 14px 16px; color: #fff; font-weight: 600; font-size: 18px; }
 /* The label can cross the picture's sun or moon. */
 .strip span { background: #0a143cb8; border-radius: 16px; padding: 4px 12px; line-height: 1.3; }
+.strip span:empty { display: none; }
 
 footer { padding: 28px var(--pad) calc(36px + env(safe-area-inset-bottom)); border-top: 1px solid var(--rule); display: flex; flex-wrap: wrap; gap: 12px 40px; justify-content: space-between; align-items: center; color: var(--soft); font-size: 18px; }
 footer b { color: var(--ink); font-size: 20px; }

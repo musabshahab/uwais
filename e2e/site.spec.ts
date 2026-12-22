@@ -123,11 +123,15 @@ test("an open page shows a new announcement and a changed jamaat", async ({ page
     // The tenth value of a day is the Asr jamaat.
     for (const day of news.days) if (day[0] === "2027-01-14") day[9] = 14 * 60 + 20;
     const notice = { id: 1, label: "Tonight", title: "Community dinner", body: "All are welcome.", tv: "", sky: "day", from: null, until: null };
-    await route.fulfill({ json: { ...news, version: news.version + 1, notices: [notice], now: Date.parse("2027-01-14T11:10:00Z") } });
+    const plain = { ...notice, id: 2, label: "", title: "Weekend class" };
+    await route.fulfill({ json: { ...news, version: news.version + 1, notices: [notice, plain], now: Date.parse("2027-01-14T11:10:00Z") } });
   });
   await page.clock.fastForward("10:00");
   await expect(page.locator("#below").getByRole("heading", { name: "Community dinner" })).toBeVisible();
   await expect(page.locator('.ja[data-i="3"]')).toHaveText("2:20");
+  // A label is a dark patch on the picture, and there is none without words.
+  await expect(page.locator(".strip span").first()).toBeVisible();
+  await expect(page.locator(".strip span").last()).toBeHidden();
 });
 
 test("no two things on a page have the same name", async ({ page }) => {

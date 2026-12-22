@@ -81,11 +81,11 @@ ${field({ name: "title", label: "Title", value: n.title, attributes: 'maxlength=
 ${field({ name: "body", label: "Text", help: "Leave an empty line to start a new paragraph.", value: n.body, rows: 6 })}
 ${field({ name: "label", label: "A few words over the picture", help: "Such as when it happens: “Saturday 9 January, after Asr”. You can leave it empty.", value: n.label, attributes: 'maxlength="40"' })}
 ${field({ name: "tv", label: "One line for the TV", help: "Left empty, the TV shows the title.", value: n.tv, attributes: 'maxlength="140"' })}
-<div class="pair">${field({ name: "from", label: "First day to show it", help: "Empty means straight away.", value: n.from ?? "", attributes: 'type="date"' })}
+<div class="pair">${field({ name: "from", label: "First day to show it", help: "Empty means straight away. Until then it is hidden, but not secret.", value: n.from ?? "", attributes: 'type="date"' })}
 ${field({ name: "until", label: "Last day to show it", help: "Empty means until you delete it.", value: n.until ?? "", attributes: 'type="date"' })}</div>
 </div><div>
 <fieldset class="skies"><legend>Picture</legend>${SKIES.map(([sky, name]) => `<label><input type="radio" name="sky" value="${sky}"${n.sky === sky ? " checked" : ""}><span class="strip ${sky}"></span>${name}</label>`).join("")}</fieldset>
-<div class="preview" aria-hidden="true"><p class="soft">On the website</p><div class="strip"></div><h3></h3><div class="body"></div></div>
+<div class="preview" aria-hidden="true"><p class="soft">On the website</p><div class="strip"><span></span></div><h3></h3><div class="body"></div></div>
 </div></div>
 <p id="form-note" class="note" hidden></p><div class="actions"><button type="submit" class="button first">${id == null ? "Add this announcement" : "Save the changes"}</button><button type="button" class="button" id="form-close">Cancel</button></div><div id="form-ask" hidden></div></form>`;
   place.hidden = false;
@@ -122,7 +122,7 @@ function preview(): void {
   const n = read(), place = $("notice-form").querySelector(".preview")!;
   const strip = place.querySelector(".strip")!;
   strip.className = `strip ${n.sky}`;
-  strip.textContent = n.label;
+  strip.firstElementChild!.textContent = n.label;
   place.querySelector("h3")!.textContent = n.title || "Your title";
   place.querySelector(".body")!.innerHTML = paragraphs(n.body);
 }
