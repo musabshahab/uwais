@@ -1,0 +1,90 @@
+/* The sky, the land and the times. Shared by Today and the TV screen, which run on very different browsers:
+   anything a 2020 television does not know (clamp, min, svh, inset) has to be repeated plainly in tv.css. */
+
+@font-face {
+  font-family: "Ysabeau Office";
+  src: url("../fonts/ysabeau-office-latin.woff2") format("woff2");
+  font-weight: 1 1000;
+  font-display: swap;
+}
+
+:root {
+  --land: #080d22;
+  --ink: #eef1ff;
+  --soft: #b9c0de;
+  --mark: #1a2350;
+  --rule: #ffffff2e;
+  --far: #1b2a5c;
+  --mid: #121c45;
+  --near: #0a1130;
+  --lamp: 0;
+  --night: 1;
+  --sun: #ffe9b0;
+  --font: "Ysabeau Office", "Gill Sans", "Gill Sans MT", Optima, Candara, sans-serif;
+}
+
+* { box-sizing: border-box; min-width: 0; }
+body {
+  margin: 0;
+  background: var(--land);
+  color: var(--ink);
+  font: 400 18px/1.5 var(--font);
+  transition: background-color .5s, color .5s;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, p, ol, ul { margin: 0; padding: 0; }
+button, a { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; border-radius: 6px; }
+[hidden] { display: none !important; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.hero { position: relative; display: grid; isolation: isolate; overflow: hidden; }
+.sky { position: absolute; top: 0; left: 0; right: 0; height: 100%; z-index: -3; overflow: hidden; }
+.sky canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; }
+#stars { opacity: var(--night); transition: opacity .4s; }
+#disc {
+  position: absolute; left: 0; top: 0; width: 56px; height: 56px; margin: -28px 0 0 -28px;
+  border-radius: 50%; background: var(--sun); box-shadow: 0 0 34px 8px var(--sun); opacity: 0;
+}
+#path { position: absolute; left: 0; top: 0; width: 100%; z-index: -2; overflow: visible; pointer-events: none; }
+#under { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 1; overflow: visible; pointer-events: none; }
+#town { position: absolute; left: 0; width: 100%; height: 0; z-index: -1; overflow: visible; pointer-events: none; }
+.t-far { fill: var(--far); }
+.t-mid { fill: var(--mid); }
+.t-near { fill: var(--near); }
+.t-lit { fill: #ffcf86; opacity: var(--lamp); }
+
+.say { color: #fff; display: grid; align-items: start; }
+h1 { font-weight: 300; line-height: 1; letter-spacing: -.022em; }
+h1 span { display: block; }
+#until { font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+#until small { font-size: .5em; font-weight: 500; letter-spacing: 0; margin-left: .1em; }
+.when { font-weight: 500; line-height: 1.3; }
+.day { display: grid; align-items: center; line-height: 1.25; font-weight: 500; }
+.day b { display: block; font-weight: 700; }
+
+.arc { position: relative; z-index: 2; }
+#ring {
+  position: absolute; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px;
+  border-radius: 50%; pointer-events: none; border: 2px solid transparent;
+}
+#ring.down { border-color: var(--ink); width: 28px; height: 28px; margin: -14px 0 0 -14px; background: var(--land); }
+
+.land { position: relative; z-index: 1; pointer-events: none; background: var(--land); transition: background-color .5s; }
+.land > * { pointer-events: auto; }
+#pillar { position: absolute; left: 0; top: 0; background: var(--mark); border-radius: 18px; transition: transform .5s; z-index: 0; }
+.times {
+  position: relative; width: 100%; display: grid; grid-template-columns: auto repeat(6, minmax(0, 1fr));
+  text-align: center; font-variant-numeric: tabular-nums lining-nums;
+}
+.times [role=row] { display: contents; }
+.times [role=rowheader] { text-align: left; font-weight: 500; color: var(--soft); align-self: center; }
+.times .c { padding: 4px 2px; }
+.times .hd { font-weight: 600; line-height: 1.1; }
+.times .be { font-weight: 400; line-height: 1.3; }
+.times .ja { font-weight: 700; line-height: 1.25; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; scroll-behavior: auto !important; }
+}

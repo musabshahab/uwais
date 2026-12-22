@@ -1,0 +1,292 @@
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+
+// The tests share the database with whatever is in it already, so they keep to days far ahead,
+// in a year picked afresh for each run, and undo what they saved.
+test.describe.configure({ mode: "serial" });
+const YEAR = 2031 + (Math.floor(Date.now() / 1000) % 60);
+const MARK = `e2e ${YEAR}`;
+
+const two = (n: number): string => String(n).padStart(2, "0");
+const iso = (day: number): string => `${YEAR}-01-${two(day)}`;
+const isFriday = (day: number): boolean => new Date(iso(day)).getUTCDay() === 5;
+const HEAD = "Date,Fajr,Sunrise,Dhuhr,Asr,Maghrib,Isha,Fajr jamaat,Dhuhr jamaat,Asr jamaat,Maghrib jamaat,Isha jamaat,Jumuah";
+const line = (day: number, isha = "17:50"): string =>
+  `${two(day)}/01/${YEAR},06:40,08:20,12:15,13:50,16:10,${isha},07:00,12:45,14:30,16:15,19:45,${isFriday(day) ? "12:45" : ""}`;
+const JANUARY = Array.from({ length: 31 }, (_, i) => i + 1);
+const csv = (lines: string[], name = `${MARK}.csv`) => ({ name, mimeType: "text/csv", buffer: Buffer.from([HEAD, ...lines].join("\r\n")) });
+
+const box = (page: Page, day: number, field: string) => page.locator(`#box-${iso(day)}-${field}`);
+
+async function open(page: Page, part = ""): Promise<void> {
+  await page.goto(`/admin${part}`);
+  await expect(page.locator("#who")).toContainText("Signed in as");
+}
+
+/** Takes back everything this run has saved, newest first. */
+async function cleanUp(request: APIRequestContext, baseURL: string): Promise<void> {
+  for (;;) {
+    const { changes } = (await (await request.get("/admin/api/state")).json()) as { changes: { id: number; what: string; undone_at: string | null }[] };
+    const latest = changes.find((c) => !c.undone_at);
+    if (!latest || !latest.what.includes(String(YEAR))) return;
+    await request.post("/admin/api/undo", { headers: { origin: baseURL }, data: { id: latest.id } });
+  }
+}
+test.afterEach(({ request, baseURL }) => cleanUp(request, baseURL!));
+
+async function importJanuary(page: Page): Promise<void> {
+  await page.setInputFiles("#file", csv(JANUARY.map((d) => line(d))));
+  await page.getByRole("button", { name: "Save 31 days" }).click();
+  await expect(page.locator("#import-note")).toContainText("Saved. 31 days added.");
+}
+
+test("imports a file after showing what changes, and undoes it", async ({ page }) => {
+  await open(page);
+  await page.setInputFiles("#file", csv(JANUARY.map((d) => line(d))));
+  const review = page.locator("#review");
+  await expect(review.getByRole("heading", { name: "Check before you save" })).toBeFocused();
+  await expect(review).toContainText(`has times for 31 days, 1 to 31 January ${YEAR}. All of them are new.`);
+  await expect(review).toContainText("Jamaat times: Fajr, Dhuhr, Asr, Maghrib, Isha and Jumu’ah.");
+  await expect(review.locator("tbody tr")).toHaveCount(15);
+  await review.getByRole("button", { name: "Show all 31 days" }).click();
+  await expect(review.locator("tbody tr")).toHaveCount(31);
+
+  await review.getByRole("button", { name: "Save 31 days" }).click();
+  await expect(page.locator("#import-note")).toContainText("Saved. 31 days added.");
+  await expect(page.locator("#month-title")).toHaveText(`January ${YEAR}`);
+  await expect(box(page, 5, "isha_jamaat")).toHaveValue("19:45");
+
+  // The same file again has nothing to save.
+  await page.setInputFiles("#file", csv(JANUARY.map((d) => line(d))));
+  await expect(review).toContainText("Every time in this file is already in place");
+  await expect(review.getByRole("button", { name: /^Save/ })).toHaveCount(0);
+  await page.goto("/admin");
+
+  await expect(page.locator("#changes li").first()).toContainText(`Imported ${MARK}.csv`);
+  await page.locator("[data-undo]").click();
+  await expect(page.getByRole("alertdialog")).toContainText("The 31 days it added will have no times.");
+  await page.getByRole("button", { name: "Undo this change" }).click();
+  await expect(page.locator("#undo-note")).toContainText("Undone.");
+  await expect(page.locator("#changes li").first()).toContainText("Undone today at");
+});
+
+test("refuses files that can’t be right, and says why", async ({ page }) => {
+  await open(page);
+  const problem = page.locator("#import-note");
+  await page.setInputFiles("#file", { name: "old.xls", mimeType: "application/vnd.ms-excel", buffer: Buffer.from("old") });
+  await expect(problem).toContainText("This is an old .xls file.");
+  await page.setInputFiles("#file", { name: "empty.csv", mimeType: "text/csv", buffer: Buffer.from("") });
+  await expect(problem).toContainText("This file is empty.");
+
+  const review = page.locator("#review");
+  await page.setInputFiles("#file", csv([1, 2, 3, 4].map((d) => line(d, d === 1 ? "17:50" : "15:00"))));
+  await expect(review).toContainText(`Isha is not after Maghrib (3 days, 2 to 4 January ${YEAR})`);
+  await expect(review.getByRole("button", { name: "Save 4 days" })).toBeDisabled();
+});
+
+test("asks what plain columns mean, and names the cells it can’t read", async ({ page }) => {
+  await open(page);
+  await importJanuary(page);
+  const lines = ["Date,Fajr,Dhuhr,Asr,Maghrib,Isha", `05/01/${YEAR},07:05,13:00,14:40,16:20,20:00`, `06/01/${YEAR},07:05,noonish,14:40,16:20,20:00`];
+  await page.setInputFiles("#file", { name: `${MARK} times.csv`, mimeType: "text/csv", buffer: Buffer.from(lines.join("\n")) });
+  const review = page.locator("#review");
+  await expect(review.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await review.getByRole("radio", { name: "Jamaat times" }).check();
+  await expect(review).toContainText("2 days with times that change");
+  await expect(review).toContainText("Cell C3: “noonish” isn’t a time.");
+  await expect(review.locator("td.new").first()).toHaveText("was 07:00 now 07:05");
+  await review.getByRole("button", { name: "Save 2 days as they are" }).click();
+  await expect(box(page, 6, "dhuhr_jamaat")).toHaveValue("12:45");
+  await expect(box(page, 6, "isha_jamaat")).toHaveValue("20:00");
+});
+
+test("asks about dates that could be read either way", async ({ page }) => {
+  await open(page);
+  await page.setInputFiles("#file", csv([`05/06/${YEAR}${line(5).slice(10)}`]));
+  const review = page.locator("#review");
+  await expect(review.getByRole("group", { name: `Which day is 05/06/${YEAR}?` })).toBeVisible();
+  await expect(review.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await review.getByRole("radio", { name: `5 June ${YEAR}` }).check();
+  await expect(review).toContainText(`has times for 1 day, 5 June ${YEAR}.`);
+  await review.getByRole("radio", { name: `6 May ${YEAR}` }).check();
+  await expect(review).toContainText(`has times for 1 day, 6 May ${YEAR}.`);
+});
+
+test("changes a jamaat time by hand and repeats it", async ({ page }) => {
+  await open(page);
+  await importJanuary(page);
+
+  await box(page, 10, "isha_jamaat").click();
+  await page.keyboard.type("730pm");
+  await page.keyboard.press("Enter");
+  await expect(box(page, 11, "isha_jamaat")).toBeFocused();
+  await expect(box(page, 10, "isha_jamaat")).toHaveValue("19:30");
+  await expect(page.locator("#dock")).toContainText("1 change on 1 day");
+  await page.locator("#offer-until").fill(iso(16));
+  await page.getByRole("button", { name: /^Use it until .* 16 Jan, 6 more days$/ }).click();
+  await expect(page.locator("#dock")).toContainText("7 changes on 7 days");
+
+  // Edits outlast a change of month, an emptied box goes back, and nonsense stops the save.
+  await page.locator("#month-before").click();
+  await page.locator("#month-after").click();
+  await expect(box(page, 16, "isha_jamaat")).toHaveValue("19:30");
+  await box(page, 20, "fajr").fill("");
+  await box(page, 20, "fajr").press("Enter");
+  await expect(box(page, 20, "fajr")).toHaveValue("06:40");
+  await box(page, 20, "asr").fill("25:70");
+  await box(page, 20, "asr").press("Enter");
+  await expect(page.locator("#save")).toBeDisabled();
+  await box(page, 20, "asr").fill("13.55");
+  await box(page, 20, "asr").press("Enter");
+  await expect(box(page, 20, "asr")).toHaveValue("13:55");
+
+  await page.getByRole("button", { name: "Save 8 days" }).click();
+  await expect(page.locator("#dock-note")).toContainText("Saved. 8 days changed.");
+  await page.reload();
+  await page.locator("#month-pick").selectOption(`${YEAR}-01`);
+  await expect(box(page, 13, "isha_jamaat")).toHaveValue("19:30");
+  await expect(box(page, 17, "isha_jamaat")).toHaveValue("19:45");
+});
+
+test("Save stays under the pointer, and doesn’t save what nobody has seen", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await open(page);
+  await importJanuary(page);
+  await box(page, 30, "fajr_jamaat").fill("07:05");
+  await box(page, 30, "fajr_jamaat").press("Enter");
+  await page.getByRole("button", { name: "No, just this day" }).click();
+
+  // A new jamaat time makes an offer appear above Save as the box is left, which is when Save is pressed.
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await box(page, 29, "isha_jamaat").fill("20:00");
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  const save = (await page.locator("#save").boundingBox())!, middle = [save.x + save.width / 2, save.y + save.height / 2] as const;
+  await page.mouse.dblclick(...middle);
+  await expect(page.locator("#dock-note")).toContainText("Saved. 2 days changed.");
+  await expect(box(page, 30, "isha_jamaat")).toHaveValue("19:45");
+
+  // The warning about this one appears while Save is being pressed, so it takes a second press.
+  await box(page, 28, "fajr_jamaat").fill("07:05");
+  await box(page, 28, "fajr_jamaat").press("Enter");
+  await box(page, 28, "asr_jamaat").fill("12:00");
+  await page.locator("#save").click();
+  await expect(page.locator("#dock-problems")).toContainText("Asr jamaat is before Asr begins");
+  await page.getByRole("button", { name: "Save 1 day as they are" }).click();
+  await expect(page.locator("#dock-note")).toContainText("Saved. 1 day changed.");
+});
+
+test("goes on with the next time while the last one is being saved", async ({ page }) => {
+  await open(page);
+  await importJanuary(page);
+  await box(page, 3, "fajr_jamaat").fill("07:15");
+  await box(page, 3, "fajr_jamaat").press("Enter");
+  await page.locator("#save").click();
+  await box(page, 4, "isha_jamaat").click();
+  await page.keyboard.type("201");
+  await expect(page.locator("#dock-note")).toContainText("Saved. 1 day changed.");
+  await page.keyboard.type("5");
+  await page.keyboard.press("Enter");
+  await expect(box(page, 4, "isha_jamaat")).toHaveValue("20:15");
+});
+
+test("asks which file is right when two disagree about new days, with edits by hand waiting", async ({ page }) => {
+  await open(page);
+  await importJanuary(page);
+  await box(page, 5, "fajr_jamaat").fill("07:15");
+  await box(page, 5, "fajr_jamaat").press("Enter");
+  const february = (isha: string): string => line(13, isha).replace("/01/", "/02/");
+  await page.setInputFiles("#file", [csv([february("17:50")], `${MARK} a.csv`), csv([february("17:55")], `${MARK} b.csv`)]);
+  const review = page.locator("#review");
+  await expect(page.locator("#dock")).toBeHidden();
+  await expect(review.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await expect(review.getByRole("group", { name: "Where the sheets disagree, which one is right?" })).toContainText(`Isha (13 February ${YEAR}): 17:50 on “${MARK} a.csv” and 17:55 on “${MARK} b.csv”.`);
+  await review.getByRole("radio", { name: `${MARK} a.csv` }).check();
+  await expect(review.locator(".changes.added")).toContainText("17:50");
+  await review.getByRole("button", { name: "Don’t import" }).click();
+  await expect(page.locator("#dock")).toContainText("1 change on 1 day");
+  await expect(box(page, 5, "fajr_jamaat")).toHaveValue("07:15");
+});
+
+test("keeps the edits when the sign-in runs out", async ({ page }) => {
+  await open(page);
+  await importJanuary(page);
+  await box(page, 3, "fajr_jamaat").fill("07:15");
+  await box(page, 3, "fajr_jamaat").press("Enter");
+  await page.route("**/admin/api/days", (route) => route.fulfill({ status: 302, headers: { location: "https://team.example/login" } }));
+  await page.locator("#save").click();
+  await expect(page.locator("#signed-out")).toContainText("Your sign-in has run out. Reload the page to sign in again.");
+  await expect(page.locator("#signed-out").getByRole("button", { name: "Reload" })).toBeVisible();
+  await expect(box(page, 3, "fajr_jamaat")).toHaveValue("07:15");
+  await page.unroute("**/admin/api/days");
+  await page.locator("#save").click();
+  await expect(page.locator("#dock-note")).toContainText("Saved. 1 day changed.");
+  await expect(page.locator("#signed-out")).toBeHidden();
+});
+
+test("changes one day on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await importJanuary(page);
+  await page.locator(`[data-day="${iso(8)}"]`).click();
+  await box(page, 8, "dhuhr_jamaat").fill("1:00");
+  // Enter means done here, and stays on the day.
+  await box(page, 8, "dhuhr_jamaat").press("Enter");
+  await expect(box(page, 8, "dhuhr_jamaat")).toHaveValue("13:00");
+  await page.getByRole("button", { name: "Save 1 day" }).click();
+  await expect(page.locator("#dock-note")).toContainText("Saved. 1 day changed.");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("writes, changes and deletes an announcement", async ({ page }) => {
+  const title = `Test ${MARK} <b>&`;
+  await open(page, "#announcements");
+  await page.getByRole("button", { name: "Write an announcement" }).click();
+  await page.getByRole("button", { name: "Add this announcement" }).click();
+  await expect(page.locator("#form-note")).toContainText("Give the announcement a title.");
+  await page.getByLabel("Title", { exact: true }).fill(title);
+  await page.getByLabel("First day to show it").fill(iso(5));
+  await page.getByLabel("Last day to show it").fill(iso(4));
+  await page.getByRole("button", { name: "Add this announcement" }).click();
+  await expect(page.locator("#form-note")).toContainText("The last day is before the first day.");
+  await page.getByLabel("Last day to show it").fill(iso(9));
+  await page.getByLabel("Text", { exact: true }).fill("x".repeat(2003));
+  await page.getByRole("button", { name: "Add this announcement" }).click();
+  await expect(page.locator("#form-note")).toContainText("This is 3 characters too long. Shorten it to 2,000.");
+  await page.getByLabel("Text", { exact: true }).fill("At the mosque");
+  await page.getByLabel("First day to show it").fill("0027-01-05");
+  await page.getByRole("button", { name: "Add this announcement" }).click();
+  await expect(page.locator("#form-note")).toContainText("This date isn’t finished.");
+  await page.getByLabel("First day to show it").fill(iso(5));
+  await page.getByRole("radio", { name: "Night" }).check();
+  await page.getByRole("button", { name: "Add this announcement" }).click();
+  await expect(page.locator("#notice-note")).toContainText(`It will show from 5 January ${YEAR}.`);
+
+  const item = page.locator("section", { hasText: "Coming up" }).locator("li", { hasText: title });
+  await item.getByRole("button", { name: /^Edit/ }).click();
+  await expect(page.getByRole("radio", { name: "Night" })).toBeChecked();
+  await page.getByLabel("One line for the TV").fill("Said on the TV");
+  await page.getByRole("button", { name: "Save the changes" }).click();
+  await expect(item).toContainText("On the TV: Said on the TV");
+
+  await item.getByRole("button", { name: /^Delete/ }).click();
+  await item.getByRole("button", { name: "Delete it" }).click();
+  await expect(page.locator("#notice-note")).toContainText("Deleted");
+  await expect(item).toHaveCount(0);
+});
+
+test("changes the mosque details and puts them back", async ({ page }) => {
+  await open(page, "#details");
+  const quiet = page.getByLabel("Minutes to ask for silence"), minutes = await quiet.inputValue();
+  await quiet.fill("lots");
+  await page.getByRole("button", { name: "Save the details" }).click();
+  await expect(page.locator("#details-note")).toContainText("Type a whole number of minutes from 0 to 60.");
+  await quiet.fill(minutes);
+  // The phone number, because the tests of the TV run at the same time and count on the minutes staying as they are.
+  const phone = page.getByLabel("Phone"), before = await phone.inputValue();
+  for (const value of [before === "020 7946 0001" ? "020 7946 0002" : "020 7946 0001", before]) {
+    await phone.fill(value);
+    await page.getByRole("button", { name: "Save the details" }).click();
+    await expect(page.locator("#details-note")).toContainText("Saved.");
+    await page.reload();
+    await expect(phone).toHaveValue(value);
+  }
+});

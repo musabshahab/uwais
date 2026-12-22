@@ -1,5 +1,50 @@
 # Uwais
 
-A modern mosque website: daily salah times, timetable import from CSV or Excel, a full-screen TV display and installable PWA support.
+The mosque's website: today's prayer and jamaat times under a sky that follows the sun, a monthly timetable, a screen for the TV in the hall, and an admin page where the times are added and changed from Excel or CSV files. It can be installed as an app and works without a connection.
 
-The site itself is being added in the first pull request.
+| Page | What it is |
+| --- | --- |
+| `/` | Today: countdown to the next jamaat, all times, Jumu’ah, changes this week, announcements |
+| `/timetable` | A month at a time. Prints on one sheet of A4 |
+| `/tv` | The wall screen. Open it on the TV and leave it |
+| `/admin` | Import and change times, write announcements, edit the mosque's details |
+
+## Rules the mosque set
+
+- The countdown is to the **jamaat** of each prayer, always with seconds. Only Maghrib counts down to its athan first, and then to its jamaat.
+- On Fridays Jumu’ah takes the place of Dhuhr.
+- When a jamaat starts, the TV asks for phones to be silenced for 2 minutes. The length can be changed on the admin page.
+- Everything is in English.
+
+## Setting up the TV
+
+Open `/tv` in the TV's browser, move the pointer and press **Full screen**. The page stays there through new versions of the site, corrects a TV clock that is wrong, and goes on without the internet once it has been opened. Full screen ends when the TV is switched off, because browsers only allow it after a press. A screen that should start by itself needs its own kiosk mode, set to open `/tv`.
+
+## How it works
+
+One Cloudflare Worker (`src/worker`, Hono) serves everything. It writes the times into each page before sending it, so pages show the right thing at once and work without JavaScript. Times, announcements and details are kept in a D1 database (`migrations`). The pages' own code is plain TypeScript (`src/client`), and what both sides need is in `src/shared`.
+
+- **Times** are minutes after midnight on the UK clock. Pages and TVs show UK time whatever their own clock or time zone says.
+- **The sky** is drawn from the sun's height, worked out in `src/shared/sun.ts` and fitted to each day's own sunrise and Maghrib. It is only a picture: no time shown to anyone is calculated.
+- **Spreadsheets** are read in the browser by `src/shared/sheet.ts`, which copes with most layouts, and checked by `src/shared/check.ts` both there and on the server.
+- **The TV page** has to run on browsers as old as Chromium 68, so `tv.ts`, `tv.css` and the code they share avoid newer features.
+- **Signing in** to `/admin` is done by Cloudflare Access. The Worker checks its token as well (`src/worker/access.ts`). The dev server skips this, and no build does, whatever its settings.
+
+## Working on it
+
+You need Node 22.19 or later.
+
+```sh
+npm install
+npm run dev                                         # http://localhost:5173
+npm run load -- seed/2026-12.csv seed/2027.csv      # times for the local database
+npm test                                            # unit and server tests
+npm run e2e                                         # browser tests, against the dev server
+npm run build                                       # type checks and builds
+```
+
+`npm run load` takes any CSV or Excel timetable, checks it, and shows what it would change with `--dry-run`. With `--remote` it changes the real database, which needs `CLOUDFLARE_API_TOKEN`. Use the admin page for everyday changes.
+
+## Going live
+
+A push to `main` runs `.github/workflows/deploy.yml`, which tests, updates the database's tables and deploys. The database never loses times to a deploy.
