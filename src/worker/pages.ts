@@ -84,11 +84,11 @@ const nav = (here: string): string =>
   [["/", "Today"], ["/timetable", "Month"]].map(([href, name]) =>
     `<a href="${href}"${href === here ? ' aria-current="page"' : ""}>${name}</a>`).join("");
 
-/** The name is always written beside the logo, so the logo itself needs no words for screen readers. */
-const LOGO = `<img src="/logo.svg" alt="" width="44" height="44">`;
+/** Only Today shows the logo. The name is written beside it, so it needs no words of its own for screen readers. */
+const LOGO = `<img src="/logo.svg" alt="" width="32" height="32">`;
 
 const bar = (site: Site, here: string): string =>
-  `<header class="bar"><a class="name" href="/">${LOGO}<span>${escape(site.name)}</span></a><nav aria-label="Main">${nav(here)}</nav></header>`;
+  `<header class="bar"><a class="name" href="/">${here === "/" ? LOGO : ""}<span>${escape(site.name)}</span></a><nav aria-label="Main">${nav(here)}</nav></header>`;
 
 function timesTable(day: Day, next: Next | null, buttons: boolean): string {
   const on = next?.ahead === 0 ? next.i : -1;
@@ -109,7 +109,7 @@ function scene(m: Moment, tv: boolean): string {
 <svg id="path" aria-hidden="true"></svg><svg id="town" aria-hidden="true" viewBox="0 0 2200 160" preserveAspectRatio="xMidYMax slice"></svg>
 ${tv ? "" : bar(m.site, "/")}
 <div class="say">
-${tv ? `<p class="clock" id="clock">${clock}</p><p class="brand">${LOGO}<span id="name">${escape(m.site.name)}</span></p>` : ""}
+${tv ? `<p class="clock" id="clock">${clock}</p>` : ""}
 <div class="next"><h1><span id="what">${m.head.what}</span> <span id="until">${untilHtml(m.head)}</span></h1><p class="when" id="when">${m.head.detail}</p></div>
 <div class="day"><p><b id="greg">${longDate(m.day.ms)}</b><span id="hijri">${hijriText(m.day.ms, m.site.hijriShift)}</span></p>
 <svg id="moon" viewBox="-32 -32 64 64" role="img" aria-label="Tonight’s moon"></svg>

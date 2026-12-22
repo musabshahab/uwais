@@ -13,12 +13,6 @@ main { height: 100%; }
 .say { padding: calc(2.4 * var(--u)) var(--pad) 0; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr; grid-gap: calc(1.6 * var(--u)); }
 .clock { font-weight: 300; font-size: calc(11.5 * var(--u)); line-height: .8; letter-spacing: -.03em; font-variant-numeric: tabular-nums lining-nums; }
 .clock small { font-size: .26em; font-weight: 500; letter-spacing: 0; margin-left: .2em; }
-/* Stays in one place between the clock and the headline, however wide each of them is just now. */
-.brand {
-  position: absolute; left: 50%; top: calc(2.1 * var(--u)); margin-left: calc(-5 * var(--u)); transform: translateX(-50%);
-  max-width: calc(20 * var(--u)); text-align: center; font-size: calc(2.1 * var(--u)); font-weight: 600; line-height: 1.1;
-}
-.brand img { display: block; width: calc(8.6 * var(--u)); height: calc(8.6 * var(--u)); margin: 0 auto calc(.7 * var(--u)); }
 .next { text-align: right; grid-column: 2; grid-row: 1 / 3; margin-top: calc(-.6 * var(--u)); }
 h1 { font-size: calc(5.8 * var(--u)); font-weight: 400; }
 .when { font-size: calc(2.3 * var(--u)); margin-top: calc(.5 * var(--u)); }
@@ -53,11 +47,7 @@ body.hush .quiet {
 @media (orientation: portrait) {
   :root { --u: 1.72vw; }
   .say { grid-template-columns: minmax(0, 1fr); }
-  .brand { position: static; margin: 0; transform: none; max-width: none; display: flex; align-items: center; font-size: calc(3.4 * var(--u)); text-align: left; }
-  .brand img { width: calc(9 * var(--u)); height: calc(9 * var(--u)); margin: 0 calc(1.6 * var(--u)) 0 0; }
-  .clock { grid-row: 2; }
-  .day { grid-row: 3; }
-  .next { text-align: left; grid-column: 1; grid-row: 4; margin-top: calc(2 * var(--u)); }
+  .next { text-align: left; grid-column: 1; grid-row: 3; margin-top: calc(2 * var(--u)); }
   .clock { font-size: calc(17 * var(--u)); }
   .times { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .times [role=rowheader] { grid-column: 1 / -1; }

@@ -55,8 +55,7 @@ h4 { font-weight: 700; font-size: 18px; }
 }
 .sky :focus-visible { outline-color: #fff; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 clamp(16px, 3vw, 44px); padding-top: 8px; }
-.name { font-size: 21px; min-height: 48px; line-height: 1.1; display: flex; align-items: center; gap: 10px; }
-.name img { flex: none; }
+.name { font-size: 21px; min-height: 48px; line-height: 1.1; display: flex; align-items: center; gap: .3em; }
 .name b { font-weight: 700; }
 .tabs { display: flex; margin: 0 -10px; }
 .tabs a, .ways a { min-height: 48px; padding: 0 10px; display: flex; align-items: center; text-decoration: none; font-weight: 500; white-space: nowrap; }

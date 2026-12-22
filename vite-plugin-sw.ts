@@ -7,7 +7,7 @@ const SOURCE = fileURLToPath(new URL("src/sw/sw.ts", import.meta.url));
 /** The pages that work offline. The admin page and everything only it uses are left out. */
 const PAGES = ["index.html", "timetable.html", "tv.html"];
 
-/** Every page shows it, and it is the icon on the tab. It isn’t a built file, so nothing in the pages’ code names it. */
+/** Today shows it, and it is the icon on every page’s tab. It isn’t a built file, so nothing in the pages’ code names it. */
 const LOGO = "/logo.svg";
 
 /** Compiles the service worker into /sw.js, with the list of files it stores in advance. Builds only: there is none in dev. */

@@ -152,24 +152,17 @@ test("an open page shows a new announcement and a changed jamaat", async ({ page
   await expect(page.locator(".strip span").last()).toBeHidden();
 });
 
-test("the logo and the name are on every page, and clear of the words on the TV", async ({ page }) => {
-  for (const path of ["/", "/timetable", "/no-such-page", "/tv"]) {
+test("every page but the TV has the name at the top, and only Today has the logo, small beside it", async ({ page }) => {
+  for (const path of ["/timetable", "/no-such-page", "/tv", "/admin", "/"]) {
     await page.goto(path);
-    const brand = page.locator(path === "/tv" ? ".brand" : ".name");
-    await expect(brand).toHaveText("UWAIS Foundation");
-    expect(await brand.locator("img").evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth))).toBeGreaterThan(0);
+    await expect(page.locator(".name")).toHaveText(path === "/tv" ? [] : [path === "/admin" ? "UWAIS Foundation office" : "UWAIS Foundation"]);
+    await expect(page.locator('img[src="/logo.svg"]')).toHaveCount(path === "/" ? 1 : 0);
   }
-  // The widest headline, and the widest clock.
-  for (const time of ["2027-01-14T16:11:00Z", "2027-01-14T12:35:00Z"]) {
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await openAt(page, "/tv", time);
-    const [brand, clock, what] = await Promise.all([".brand", "#clock", "#what"].map((sel) => page.locator(sel).evaluate((e) => {
-      const range = document.createRange();
-      range.selectNodeContents(e);
-      return Array.from(range.getClientRects()).reduce(([l, r], box) => [Math.min(l, box.left), Math.max(r, box.right)], [1e4, 0]);
-    })));
-    expect(brand![0]).toBeGreaterThan(clock![1]! + 20);
-    expect(brand![1]).toBeLessThan(what![0]! - 20);
+  const logo = page.locator(".name img");
+  expect(await logo.evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth))).toBeGreaterThan(0);
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect((await logo.boundingBox())!.height).toBeLessThanOrEqual(32);
   }
 });
 

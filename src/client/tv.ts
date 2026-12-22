@@ -34,7 +34,6 @@ function show(): void {
   const key = `${ms} ${next?.ahead} ${next?.i} ${next?.kind}`;
   if (key !== drawn.key) {
     showTimes(day, next);
-    setText($("name"), payload.site.name);
     setText($("greg"), longDate(ms));
     setText($("hijri"), hijriText(ms, payload.site.hijriShift));
   }
