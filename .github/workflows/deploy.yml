@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  deploy:
+  check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -36,9 +36,29 @@ jobs:
       - name: Validate the build for Cloudflare
         run: npx cf deploy --prebuilt --dry-run
 
-      # Only this step sees the deploy key, so pull requests never do.
+  deploy:
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The deploy key can be kept in this environment, which can be set to accept only main.
+    # Until then it is read from the repository's secrets.
+    environment: production
+    env:
+      CF_SEND_TELEMETRY: "false"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+
+      # Only this step sees the deploy key.
       - name: Apply database migrations and deploy
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
@@ -49,5 +69,4 @@ jobs:
           npm run deploy
 
       - name: Check the site answers
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: curl --fail --silent --show-error --output /dev/null --retry 5 --retry-all-errors --retry-delay 5 https://uwais.lab47x.workers.dev/
