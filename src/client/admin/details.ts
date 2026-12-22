@@ -9,7 +9,7 @@ import { saveSite } from "./api.ts";
 import { field } from "./field.ts";
 import { busy, fail, guard, note } from "./notes.ts";
 import { today } from "./say.ts";
-import { onLoad, saveAndLoad, store } from "./store.ts";
+import { load, onLoad, store } from "./store.ts";
 
 const SHIFTS: [number, string][] = [
   [-2, "two days back"],
@@ -76,16 +76,11 @@ async function save(form: HTMLFormElement): Promise<void> {
   const news: Partial<Site> = { ...typed, quiet };
   for (const name of Object.keys(typed) as (keyof Site)[]) if (typed[name] === before[name]) delete news[name];
   try {
-    await busy(form.querySelector<HTMLButtonElement>("[type=submit]"), "Saving", () => saveAndLoad({
-      send: () => saveSite(news),
-      isSaved: () => (Object.keys(news) as (keyof Site)[]).every((name) => news[name] === store.site[name]),
-      settled: () => void (started = JSON.stringify(typed)),
-    }));
+    await busy(form.querySelector<HTMLButtonElement>("[type=submit]"), "Saving", () => saveSite(news));
+    started = JSON.stringify(read());
+    await load();
     note($("details-note"), "Saved. The website and the TV show the new details.");
   } catch (error) {
-    // These may have been saved or not, so next time they are sent whatever is in their boxes by then.
-    for (const name of Object.keys(news) as (keyof Site)[]) delete (before as Partial<Typed>)[name];
-    started = JSON.stringify(before);
     fail($("details-note"), error);
   }
 }

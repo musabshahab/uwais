@@ -3,11 +3,11 @@
 import { escape } from "../../shared/html.ts";
 import { MAX_NOTICE, type Notice, type NoticeSky } from "../../shared/site.ts";
 import { $ } from "../dom.ts";
-import { deleteNotice, saveNotice } from "./api.ts";
+import { deleteNotice, saveNotice, SignedOut } from "./api.ts";
 import { field } from "./field.ts";
 import { ask, busy, fail, guard, note } from "./notes.ts";
 import { dateOf, today } from "./say.ts";
-import { load, onLoad, saveAndLoad, store } from "./store.ts";
+import { load, onLoad, store } from "./store.ts";
 
 const SKIES: [NoticeSky, string][] = [["dawn", "Dawn"], ["day", "Day"], ["sunset", "Sunset"], ["night", "Night"]];
 type Draft = Omit<Notice, "id">;
@@ -16,8 +16,6 @@ const EMPTY: Draft = { label: "", title: "", body: "", tv: "", sky: "day", from:
 /** The announcement in the form: its id, or null for a new one. Undefined while the form is closed. */
 let editing: number | null | undefined;
 let started = "";
-/** Counts the presses on Edit, because only the last one opens a form. */
-let presses = 0;
 
 export function startAnnouncements(): void {
   $("announcements").innerHTML = `<div class="part-head"><p>These show on the website under the prayer times, and as one line each on the TV.</p><button type="button" class="button first" id="new-notice">Write an announcement</button></div>
@@ -25,7 +23,7 @@ export function startAnnouncements(): void {
   $("new-notice").addEventListener("click", () => openForm(null));
   $("notice-list").addEventListener("click", (e) => {
     const button = (e.target as Element).closest<HTMLButtonElement>("button[data-id]"), id = Number(button?.dataset.id);
-    if (button?.dataset.do === "edit") void edit(button, id);
+    if (button?.dataset.do === "edit") openForm(id);
     if (button?.dataset.do === "delete") void remove(button, id);
   });
   guard(changed);
@@ -60,38 +58,27 @@ async function remove(button: HTMLButtonElement, id: number): Promise<void> {
   const notice = store.notices.find((n) => n.id === id), row = button.closest("li")!;
   if (!notice || !(await ask(row.querySelector<HTMLElement>(".row-ask")!, `Delete “${notice.title}”? It can’t be brought back.`, "Delete it", "Keep it"))) return;
   try {
-    await busy(button, "Deleting", () => saveAndLoad({
-      send: () => deleteNotice(id),
-      isSaved: () => !store.notices.some((n) => n.id === id),
-      settled() {
-        store.notices = store.notices.filter((n) => n.id !== id);
-        drawList();
-        if (editing === id) closeForm();
-        showDone(`Deleted “${notice.title}”.`);
-      },
-    }));
+    await busy(button, "Deleting", () => deleteNotice(id));
+    if (editing === id) closeForm();
+    await showSaved(`Deleted “${notice.title}”.`);
   } catch (error) {
     fail($("notice-note"), error);
   }
 }
 
-function showDone(text: string): void {
-  note($("notice-note"), text);
-  $("new-notice").focus();
-}
-
-/** The form saves all of an announcement, so it has to start from the one that is saved now and not from an older one. */
-async function edit(button: HTMLButtonElement, id: number): Promise<void> {
-  const press = ++presses;
+/** Reads the list again and says what was done. By now it is done, even if the list can't be read, and nobody should do it a second time. */
+async function showSaved(done: string): Promise<void> {
+  const place = $("notice-note");
   try {
-    await busy(button, "Opening", () => load(true));
+    await load();
+    note(place, done);
   } catch (error) {
-    return fail($("notice-note"), error);
+    fail(place, error);
+    note(place, `${done} The list below couldn’t be read again, so reload the page to see the change.`, "wrong");
+    // That has shown the way back in, and put the focus there.
+    if (error instanceof SignedOut) return;
   }
-  // Someone who has gone on to something else in the meantime is left alone.
-  if (press !== presses || editing !== undefined || $("announcements").hidden) return;
-  if (store.notices.some((n) => n.id === id)) openForm(id);
-  else note($("notice-note"), "Someone has deleted this announcement.", "wrong");
+  $("new-notice").focus();
 }
 
 /* ---------- the form ---------- */
@@ -132,7 +119,6 @@ ${field({ name: "until", label: "Last day to show it", help: "Empty means until 
 function closeForm(): void {
   editing = undefined;
   $("notice-form").hidden = true;
-  $("notice-form").inert = false;
   $("notice-form").innerHTML = "";
   $("new-notice").hidden = $("notice-list").hidden = false;
 }
@@ -180,44 +166,13 @@ async function save(button: HTMLButtonElement): Promise<void> {
   }
   button.parentElement!.before(place);
   note(place, "");
-  // Only what was changed here, so that what someone else has changed since the form was opened stays.
-  const before = JSON.parse(started) as Partial<Draft>;
-  const mine = Object.fromEntries(Object.entries(notice).filter(([name, value]) => value !== before[name as keyof Draft])) as Partial<Draft>;
-  // Held until it is known how it went, because the form closes then and whatever was typed in the meantime would be lost.
-  $("notice-form").inert = true;
   try {
-    await busy(button, "Saving", () => saveAndLoad({
-      async send() {
-        if (id != null) {
-          await load(true);
-          const { id: _, ...now }: Partial<Notice> = store.notices.find((n) => n.id === id) ?? {};
-          Object.assign(notice, now, mine);
-        }
-        return saveNotice(id, notice);
-      },
-      isSaved: () => store.notices.some((n) => (id ?? n.id) === n.id && (Object.keys(notice) as (keyof Draft)[]).every((name) => n[name] === notice[name])),
-      settled() {
-        closeForm();
-        const now = today();
-        showDone(`Saved “${notice.title}”. ${notice.until && notice.until < now ? "Its last day has passed, so it isn’t showing."
-          : notice.from && notice.from > now ? `It will show from ${dateOf(notice.from)}.` : "It is on the website and the TV now."}`);
-      },
-    }));
+    await busy(button, "Saving", () => saveNotice(id, notice));
   } catch (error) {
-    $("notice-form").inert = false;
-    // These may have been saved or not, so next time they count as changed here whatever they are by then.
-    for (const name of Object.keys(mine) as (keyof Draft)[]) delete before[name];
-    started = JSON.stringify(before);
-    if (id != null && !store.notices.some((n) => n.id === id)) becomeNew(button);
-    button.focus();
-    fail(place, error);
+    return fail(place, error);
   }
-}
-
-/** Someone else has deleted the announcement in the form, so what is in it can only be added. */
-function becomeNew(button: HTMLButtonElement): void {
-  editing = null;
-  started = "{}";
-  $("notice-form").querySelector("h2")!.textContent = "New announcement";
-  button.textContent = "Add this announcement";
+  closeForm();
+  const now = today();
+  await showSaved(`Saved “${notice.title}”. ${notice.until && notice.until < now ? "Its last day has passed, so it isn’t showing."
+    : notice.from && notice.from > now ? `It will show from ${dateOf(notice.from)}.` : "It is on the website and the TV now."}`);
 }

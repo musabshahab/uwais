@@ -28,8 +28,6 @@ test.beforeEach(async ({ page, request }) => {
     await route.fulfill({ response, body });
   });
 });
-// The page may still be asking for news as a test ends.
-test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
 /** Opens a page at a moment, with a server that agrees what time it is. */
 async function openAt(page: Page, path: string, time: string, serverTime = time): Promise<void> {
@@ -222,7 +220,7 @@ test("the month moves on to a new day, and to a new month", async ({ page }) => 
 });
 
 test("another day can be opened from the month", async ({ page }) => {
-  await openAt(page, "/timetable?month=2027-03", "2027-01-14T11:00:00Z");
+  await page.goto("/timetable?month=2027-03");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("March 2027");
   await expect(page.locator(".day-row")).toHaveCount(31);
   await page.getByRole("link", { name: /^Sun 28/ }).click();

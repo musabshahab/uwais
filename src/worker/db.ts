@@ -61,10 +61,9 @@ function upsert(days: DayTuple[]): Statement {
   };
 }
 
-/** Goes first in a batch, and fails all of it when anything has been saved since `version` was read, because a setting can't be NULL. */
-export const unlessOvertaken = (version: number): Statement =>
-  ({ sql: "UPDATE settings SET value = CASE WHEN value = ? THEN value END WHERE key = 'version'", params: [String(version)] });
-export const wasOvertaken = (error: unknown): boolean => error instanceof Error && error.message.includes("NOT NULL constraint failed: settings.value");
+/** Fails the whole batch when anything has been saved since `version` was read, because a setting can't be NULL. */
+const UNCHANGED = "UPDATE settings SET value = CASE WHEN value = ? THEN value END WHERE key = 'version'";
+const wasOvertaken = (error: unknown): boolean => error instanceof Error && error.message.includes("NOT NULL constraint failed: settings.value");
 
 /** How often a save starts again before it gives up. Every time, someone else's save has gone through. */
 const TURNS = 6;
@@ -75,9 +74,9 @@ const TURNS = 6;
  */
 export async function inTurn<T>(db: D1Database, work: (save: (statements: Statement[]) => Promise<void>) => Promise<T>): Promise<T | null> {
   for (let turn = 0; turn < TURNS; turn++) {
-    const version = await readVersion(db);
+    const version = String(await readVersion(db));
     try {
-      return await work(async (statements) => void (await db.batch([unlessOvertaken(version), ...statements].map((s) => run(db, s)))));
+      return await work(async (statements) => void (await db.batch([db.prepare(UNCHANGED).bind(version), ...statements.map((s) => run(db, s))])));
     } catch (error) {
       if (!wasOvertaken(error)) throw error;
     }

@@ -10,14 +10,6 @@ export function list(items: readonly string[]): string {
   return items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 }
 
-/** "3 days added and 1 day changed", or nothing. */
-export const tally = ({ added, changed }: { added: number; changed: number }): string =>
-  list([added ? `${count(added, "day")} added` : "", changed ? `${count(changed, "day")} changed` : ""].filter(Boolean));
-
-/** What is said after times were saved. The numbers are missing when the answer got lost. */
-export const savedDays = (done: { added: number; changed: number } | undefined): string =>
-  done ? `Saved. ${tally(done) || "Nothing was different"}.` : "Saved.";
-
 /** 5 March 2027 */
 export const dateOf = (date: string): string => formatDay(toMs(date), { day: "numeric", month: "long", year: "numeric" });
 /** Friday 5 March */

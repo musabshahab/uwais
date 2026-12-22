@@ -6,7 +6,7 @@ import { startDetails } from "./details.ts";
 import { goTo, startHand } from "./hand.ts";
 import { startHistory } from "./history.ts";
 import { showImport, startImport } from "./importer.ts";
-import { askBeforeLeaving, fail } from "./notes.ts";
+import { askBeforeLeaving, fail, signedInAgain } from "./notes.ts";
 import { status } from "./status.ts";
 import { load, onLoad, store } from "./store.ts";
 
@@ -55,7 +55,10 @@ startHand();
 startAnnouncements();
 startDetails();
 askBeforeLeaving(document.querySelectorAll<HTMLAnchorElement>("a[href='/cdn-cgi/access/logout']"), $("leave-ask"));
-onLoad(drawHead);
+onLoad(() => {
+  signedInAgain();
+  drawHead();
+});
 
 async function begin(): Promise<void> {
   try {

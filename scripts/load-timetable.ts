@@ -18,7 +18,7 @@ import { openSheet } from "../src/client/admin/reading.ts";
 import { plan, type Plan } from "../src/shared/check.ts";
 import { mergeSheets, type SheetReading } from "../src/shared/sheet.ts";
 import { BEGINS, FIELDS, JAMAAT, LABEL, addDays, formatDay, time24, toMs, unpack, type DayTuple, type Field } from "../src/shared/times.ts";
-import { saveStatements, unlessOvertaken, wasOvertaken, type Statement } from "../src/worker/db.ts";
+import { saveStatements, type Statement } from "../src/worker/db.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -44,12 +44,11 @@ async function main(): Promise<void> {
 
   const query = await database(values.remote);
   // A day either side too, so that the first and last days are checked against their neighbours.
-  const [found, versions] = await query([{
+  const [found] = await query([{
     sql: `SELECT date, ${FIELDS.join(", ")} FROM days WHERE date BETWEEN ? AND ?`,
     params: [addDays(patches[0]!.date, -1), addDays(patches.at(-1)!.date, 1)],
-  }, { sql: "SELECT value FROM settings WHERE key = 'version'", params: [] }]);
-  const existing = new Map((found as DayTuple[]).map((tuple) => [tuple[0], unpack(tuple)]));
-  let version = Number(versions![0]![0]);
+  }]);
+  const existing = new Map(found!.map((tuple) => [tuple[0], unpack(tuple)]));
   const result = plan(existing, patches);
 
   console.log(`${days(patches.length)}, from ${ukDate(patches[0]!.date)} to ${ukDate(patches.at(-1)!.date)}.`);
@@ -61,8 +60,7 @@ async function main(): Promise<void> {
   if (!result.rows.length) return console.log("There is nothing to change.");
   if (values["dry-run"]) return console.log("This was a dry run, so nothing was saved.");
   const what = `Imported ${files.map((file) => basename(file)).join(", ")}`.slice(0, 120);
-  // Each part moves the version on by one. If it has moved any further, someone has used the admin page in the meantime.
-  for (const part of parts(result)) await query([unlessOvertaken(version++), ...saveStatements(part, existing, "the load command", what, new Date())]);
+  for (const part of parts(result)) await query(saveStatements(part, existing, "the load command", what, new Date()));
   console.log(`Saved to the ${values.remote ? "real" : "local"} database.`);
 }
 
@@ -110,7 +108,7 @@ async function readFiles(files: string[]): Promise<SheetReading[]> {
 
 /* ---------- the database ---------- */
 
-type Query = (statements: Statement[]) => Promise<unknown[][][]>;
+type Query = (statements: Statement[]) => Promise<DayTuple[][]>;
 
 /** Runs statements through `cf`, all of them or none, and gives back the rows of each. */
 async function database(remote: boolean): Promise<Query> {
@@ -122,11 +120,10 @@ async function database(remote: boolean): Promise<Query> {
     const body = JSON.stringify({ batch: statements.map(({ sql, params }) => ({ sql, params: params.map(String) })) });
     const args = [`${ROOT}/node_modules/cf/bin/cf`, "d1", "raw", id, ...(remote ? [] : ["--local"]), "--quiet", "--body", body];
     const { stdout } = await promisify(execFile)(process.execPath, args, { cwd: ROOT, maxBuffer: 1e8 }).catch((error: Error & { stderr?: string }) => {
-      if (wasOvertaken(error)) throw new Stop("Someone saved something at the same time, so nothing more was saved. Run this again.");
       const hint = remote ? "" : "\nIf the local database is new, run npm run db:local first.";
       throw new Stop(`The database refused, so nothing more was saved.\n${(error.stderr || error.message).trim().slice(0, 1000)}${hint}`);
     });
-    return (JSON.parse(stdout) as { results: { rows: unknown[][] } }[]).map((r) => r.results.rows);
+    return (JSON.parse(stdout) as { results: { rows: DayTuple[] } }[]).map((r) => r.results.rows);
   };
 }
 
