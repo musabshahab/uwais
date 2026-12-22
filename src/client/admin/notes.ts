@@ -17,7 +17,7 @@ export function note(place: HTMLElement, text: string, kind: "done" | "wrong" = 
 export function fail(place: HTMLElement, error: unknown): void {
   if (error instanceof SignedOut) {
     note(place, "");
-    askToSignIn(error.message);
+    askToSignIn(error);
   } else {
     if (!(error instanceof Refused)) console.error(error);
     note(place, error instanceof Refused ? error.message : "That didn’t work. Reload the page and try again.", "wrong");
@@ -48,8 +48,10 @@ export function askBeforeLeaving(links: Iterable<HTMLAnchorElement>, place: HTML
   }
 }
 
-function askToSignIn(message: string): void {
-  const place = $("signed-out");
+/* ---------- no way through to the server ---------- */
+
+function askToSignIn({ message }: SignedOut): void {
+  const place = $("reconnect");
   place.innerHTML = `<p><b>${escape(message)}</b>${anythingUnsaved()
     ? " Reloading loses what you haven’t saved. To keep it, sign in again in a new tab, then come back here and save."
     : ""}</p><div class="actions">${anythingUnsaved()
@@ -59,8 +61,19 @@ function askToSignIn(message: string): void {
   place.focus();
 }
 
-export function signedInAgain(): void {
-  $("signed-out").hidden = true;
+/** Something was saved, but not everything could be read again. That only takes another try, not a reload that loses unsaved work. */
+export function fellBehind(error: unknown, load: () => Promise<void>): void {
+  if (error instanceof SignedOut) return askToSignIn(error);
+  if (!(error instanceof Refused)) console.error(error);
+  const place = $("reconnect");
+  place.innerHTML = `<p><b>This page couldn’t be brought up to date.</b> Some of it may show what was there before.</p><div class="actions"><button type="button" class="button first">Bring it up to date</button></div>`;
+  place.hidden = false;
+  const button = place.querySelector("button")!;
+  button.addEventListener("click", () => void busy(button, "Trying", load).catch((again: unknown) => fellBehind(again, load)));
+}
+
+export function reconnected(): void {
+  $("reconnect").hidden = true;
 }
 
 /* ---------- questions ---------- */

@@ -9,8 +9,8 @@ import { saveDays } from "./api.ts";
 import { Edits, groupProblems } from "./edits.ts";
 import { boxId, boxText, changeCount, dayForm, daysOver, isMissing, monthTable, neighbour, paint } from "./grid.ts";
 import { ask, busy, fail, guard, note } from "./notes.ts";
-import { count, dateOf, dayOf, days, list, monthOf, shortDateOf, shortDayOf, today, where } from "./say.ts";
-import { load, loadAfter, onLoad, store } from "./store.ts";
+import { count, dateOf, dayOf, days, list, monthOf, savedDays, shortDateOf, shortDayOf, today, where } from "./say.ts";
+import { catchUp, holds, keep, onLoad, saveAndLoad, store } from "./store.ts";
 import { readTyped } from "./typed.ts";
 
 const wide = matchMedia("(min-width: 744px)");
@@ -117,6 +117,8 @@ export function startHand(): void {
   guard(() => edits.size > 0 || typing !== null);
   onLoad(() => {
     edits.settle();
+    // A save that nobody could tell about went through after all.
+    if (!edits.size && $("dock-note").dataset.for === "failed") say("Saved.", "done", "saved");
     // Someone who has gone on to the next box keeps their place in it, and what they have typed so far.
     if ($("boxes").contains(document.activeElement)) refresh();
     else render();
@@ -328,17 +330,25 @@ function describe(patches: readonly DayPatch[]): string {
 }
 
 async function save(): Promise<void> {
-  const button = $<HTMLButtonElement>("save"), patches = edits.patches;
+  const patches = edits.patches, what = describe(patches), discard = $<HTMLButtonElement>("discard");
+  discard.disabled = true;
   try {
-    const what = describe(patches);
-    const result = await busy(button, "Saving", () => saveDays(what, patches));
-    offer = null;
-    await load();
-    say(`Saved. ${list([result.added ? `${count(result.added, "day")} added` : "", result.changed ? `${count(result.changed, "day")} changed` : ""].filter(Boolean)) || "Nothing was different"}.`, "done", "saved");
-    refresh();
+    await saveAndLoad({
+      send: () => busy($<HTMLButtonElement>("save"), "Saving", () => saveDays(what, patches)),
+      isSaved: () => holds(patches),
+      settled(done) {
+        offer = null;
+        keep(patches);
+        edits.settle();
+        say(savedDays(done), "done", "saved");
+        refresh();
+      },
+    });
   } catch (error) {
-    await loadAfter(error);
     fail($("dock-note"), error);
+    $("dock-note").dataset.for = "failed";
+  } finally {
+    discard.disabled = false;
   }
 }
 
@@ -351,6 +361,7 @@ async function discard(): Promise<void> {
   offer = null;
   say("");
   render();
+  void catchUp();
 }
 
 /** After an import: the month on show, if it changed, or else the first month that did. */

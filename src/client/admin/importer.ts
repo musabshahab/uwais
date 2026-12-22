@@ -10,8 +10,8 @@ import { groupProblems } from "./edits.ts";
 import { edits, showMonthOf } from "./hand.ts";
 import { busy, fail, guard, note } from "./notes.ts";
 import { answer, MOST_DAYS, openSheet, outcome, toSend, unanswered, type Clash, type OpenSheet, type Outcome, type Settled } from "./reading.ts";
-import { count, dateOf, days, list, span, today, where } from "./say.ts";
-import { load, loadAfter, onLoad, store } from "./store.ts";
+import { count, dateOf, days, list, savedDays, span, today, where } from "./say.ts";
+import { catchUp, holds, keep, load, onLoad, saveAndLoad, store } from "./store.ts";
 
 /** The import being looked at, or null when no file is open. */
 let sheets: OpenSheet[] | null = null;
@@ -23,6 +23,8 @@ let right = new Map<string, string>();
 let shown: Shown = { changed: false, added: false };
 /** Files that could not be opened, beside others that could. */
 let refused: string[] = [];
+/** What is said under the button is about what was just saved, and stays when everything is read again for it. */
+let fresh = false;
 
 export function startImport(): void {
   $("import").innerHTML = `<div class="drop" id="drop"><div><h2 id="import-title">Import a timetable</h2>
@@ -43,7 +45,10 @@ export function startImport(): void {
   $("review").addEventListener("click", onClick);
   $("review").addEventListener("change", onChange);
   guard(() => sheets !== null && (!result || result.plan.rows.length > 0));
-  onLoad(() => note($("import-note"), ""));
+  onLoad(() => {
+    if (!fresh) note($("import-note"), "");
+    fresh = false;
+  });
 }
 
 export function showImport(): void {
@@ -305,6 +310,7 @@ function onClick(event: Event): void {
   if (button?.dataset.do === "close" || button?.dataset.do === "again") {
     const again = button.dataset.do === "again";
     close();
+    void catchUp();
     document.querySelector<HTMLElement>("label[for=file]")!.scrollIntoView({ block: "nearest" });
     $("file").focus({ preventScroll: true });
     if (again) $("file").click();
@@ -319,14 +325,22 @@ function onClick(event: Event): void {
 async function save(button: HTMLButtonElement): Promise<void> {
   const files = [...new Set(sheets!.filter((s) => s.use).map((s) => s.file))], patches = toSend(result!, store.days);
   try {
-    const done = await busy(button, "Saving", () => saveDays(`Imported ${list(files)}`, patches));
-    await load();
-    close();
-    showMonthOf(patches.map((p) => p.date));
-    note($("import-note"), `Saved. ${list([done.added ? `${count(done.added, "day")} added` : "", done.changed ? `${count(done.changed, "day")} changed` : ""].filter(Boolean))}. If that wasn’t right, undo it under Latest changes.`);
-    $("import-note").scrollIntoView({ block: "nearest" });
+    await busy(button, "Saving", () => saveAndLoad({
+      send: () => saveDays(`Imported ${list(files)}`, patches),
+      isSaved: () => holds(patches),
+      settled(done) {
+        keep(patches);
+        close();
+        showMonthOf(patches.map((p) => p.date));
+        note($("import-note"), `${savedDays(done)} If that wasn’t right, undo it under Latest changes.`);
+        $("import-note").scrollIntoView({ block: "nearest" });
+        fresh = done !== undefined;
+      },
+    }));
   } catch (error) {
-    if (await loadAfter(error)) draw();
+    if (!sheets) return fail($("import-note"), error);
+    // What is saved may have changed, and with it what this file would change.
+    draw();
     fail($("review-note"), error);
   }
 }

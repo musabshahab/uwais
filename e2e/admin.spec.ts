@@ -31,7 +31,10 @@ async function cleanUp(request: APIRequestContext, baseURL: string): Promise<voi
     await request.post("/admin/api/undo", { headers: { origin: baseURL }, data: { id: latest.id } });
   }
 }
-test.afterEach(({ request, baseURL }) => cleanUp(request, baseURL!));
+test.afterEach(async ({ page, request, baseURL }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await cleanUp(request, baseURL!);
+});
 
 async function importJanuary(page: Page): Promise<void> {
   await page.setInputFiles("#file", csv(JANUARY.map((d) => line(d))));
@@ -213,13 +216,13 @@ test("keeps the edits when the sign-in runs out", async ({ page }) => {
   await box(page, 3, "fajr_jamaat").press("Enter");
   await page.route("**/admin/api/days", (route) => route.fulfill({ status: 302, headers: { location: "https://team.example/login" } }));
   await page.locator("#save").click();
-  await expect(page.locator("#signed-out")).toContainText("Your sign-in has run out. Reload the page to sign in again.");
-  await expect(page.locator("#signed-out").getByRole("button", { name: "Reload" })).toBeVisible();
+  await expect(page.locator("#reconnect")).toContainText("Your sign-in has run out. Reload the page to sign in again.");
+  await expect(page.locator("#reconnect").getByRole("button", { name: "Reload" })).toBeVisible();
   await expect(box(page, 3, "fajr_jamaat")).toHaveValue("07:15");
   await page.unroute("**/admin/api/days");
   await page.locator("#save").click();
   await expect(page.locator("#dock-note")).toContainText("Saved. 1 day changed.");
-  await expect(page.locator("#signed-out")).toBeHidden();
+  await expect(page.locator("#reconnect")).toBeHidden();
 });
 
 test("changes one day on a phone", async ({ page }) => {
@@ -279,49 +282,302 @@ async function removeNotices(request: APIRequestContext, baseURL: string, title:
   for (const { id } of notices.filter((n) => n.title === title)) await request.delete(`/admin/api/notices/${id}`, { headers: { origin: baseURL } });
 }
 
-test("an announcement whose answer got lost is there once after trying again", async ({ page, request, baseURL }) => {
-  const title = `Lost ${MARK}`;
+const STATE = "**/admin/api/state";
+/** Lets a save through to the server, but not its answer back. */
+const loseAnswer = (page: Page, path: string) => page.route(`**/admin/api/${path}`, async (route) => {
+  await route.fetch();
+  await route.abort();
+});
+
+/** Lets the page read nothing until it is let go, and then one answer at a time, in the order they were asked for. */
+async function holdState(page: Page): Promise<() => Promise<void>> {
+  let go!: () => void;
+  let last = new Promise<void>((resolve) => (go = resolve));
+  await page.route(STATE, (route) => (last = last.then(async () => route.fulfill({ response: await route.fetch() }))));
+  return async () => {
+    go();
+    await last;
+    await page.unroute(STATE);
+  };
+}
+
+async function writeAnnouncement(page: Page, title: string): Promise<void> {
+  await page.getByRole("button", { name: "Write an announcement" }).click();
+  await page.getByLabel("Title", { exact: true }).fill(title);
+  await page.getByLabel("First day to show it").fill(iso(5));
+  await page.getByRole("button", { name: "Add this announcement" }).click();
+}
+
+test("finds out by itself that times were saved, or a change undone, when the answer gets lost", async ({ page }) => {
+  await open(page);
+  await importJanuary(page);
+  await box(page, 3, "fajr_jamaat").fill("07:15");
+  await box(page, 3, "fajr_jamaat").press("Enter");
+  await loseAnswer(page, "days");
+  await page.locator("#save").click();
+  await expect(page.locator("#dock-note")).toHaveText("Saved.");
+  await expect(box(page, 3, "fajr_jamaat")).toHaveValue("07:15");
+
+  // The same when it breaks off half way.
+  await page.unrouteAll();
+  await page.route("**/admin/api/days", async (route) => route.fulfill({ response: await route.fetch(), body: '{"add' }));
+  await box(page, 3, "fajr_jamaat").fill("07:10");
+  await box(page, 3, "fajr_jamaat").press("Enter");
+  await page.locator("#save").click();
+  await expect(page.locator("#dock-note")).toHaveText("Saved.");
+
+  // Said to have failed, it would be tried again, and that would take back the change before it as well.
+  await loseAnswer(page, "undo");
+  await page.locator("[data-undo]").click();
+  await page.getByRole("button", { name: "Undo this change" }).click();
+  await expect(page.locator("#undo-note")).toContainText("Undone.");
+  await expect(box(page, 3, "fajr_jamaat")).toHaveValue("07:15");
+
+  // Here nothing gets through, so nobody can tell. The second try is refused, because the first one went through.
+  await page.route(STATE, (route) => route.abort());
+  await page.locator("[data-undo]").click();
+  await page.getByRole("button", { name: "Undo this change" }).click();
+  await expect(page.locator("#undo-note")).toContainText("so this may not have gone through");
+  await page.unrouteAll();
+  await page.locator("[data-undo]").click();
+  await page.getByRole("button", { name: "Undo this change" }).click();
+  await expect(page.locator("#undo-note")).toContainText("Undone.");
+});
+
+test("an announcement whose answer got lost is there once", async ({ page, request, baseURL }) => {
+  const title = `Lost ${MARK}`, items = page.locator("#notice-list li", { hasText: title });
   try {
     await open(page, "#announcements");
-    await page.getByRole("button", { name: "Write an announcement" }).click();
-    await page.getByLabel("Title", { exact: true }).fill(title);
-    await page.getByLabel("First day to show it").fill(iso(5));
-    await page.route("**/admin/api/notices", async (route) => {
-      await route.fetch();
-      await route.abort();
-    });
-    await page.getByRole("button", { name: "Add this announcement" }).click();
-    await expect(page.locator("#form-note")).toContainText("What you typed is still here. Try again in a minute.");
-    await page.unroute("**/admin/api/notices");
+    await loseAnswer(page, "notices");
+    await page.route(STATE, (route) => route.abort());
+    await writeAnnouncement(page, title);
+    await expect(page.locator("#form-note")).toContainText("this may not have gone through. Anything you typed is still here. Try again in a minute.");
+    await page.unroute(STATE);
     await page.getByRole("button", { name: "Add this announcement" }).click();
     await expect(page.locator("#notice-note")).toContainText(`Saved “${title}”.`);
-    await expect(page.locator("#notice-list li", { hasText: title })).toHaveCount(1);
+    await expect(items).toHaveCount(1);
   } finally {
     await removeNotices(request, baseURL!, title);
   }
 });
 
-test("says that an announcement is saved, or deleted, even when the list can’t be read again", async ({ page, request, baseURL }) => {
-  const title = `Unread ${MARK}`, said = page.locator("#notice-note");
+test("says that something is saved when the page can’t be read again, and catches up", async ({ page, request, baseURL }) => {
+  const title = `Unread ${MARK}`, said = page.locator("#notice-note"), item = page.locator("#notice-list li", { hasText: title });
+  const behind = page.locator("#reconnect"), catchUp = behind.getByRole("button", { name: "Bring it up to date" });
   try {
-    await open(page, "#announcements");
-    await page.getByRole("button", { name: "Write an announcement" }).click();
-    await page.getByLabel("Title", { exact: true }).fill(title);
-    await page.getByLabel("First day to show it").fill(iso(5));
-    await page.route("**/admin/api/state", (route) => route.abort());
-    await page.getByRole("button", { name: "Add this announcement" }).click();
-    await expect(said).toContainText(`Saved “${title}”. It will show from 5 January ${YEAR}. The list below couldn’t be read again`);
+    await open(page);
+    await importJanuary(page);
+    await page.route(STATE, (route) => route.abort());
+    await box(page, 3, "fajr_jamaat").fill("07:15");
+    await box(page, 3, "fajr_jamaat").press("Enter");
+    await page.locator("#save").click();
+    await expect(page.locator("#dock-note")).toHaveText("Saved. 1 day changed.");
+    await expect(behind).toContainText("This page couldn’t be brought up to date.");
+    await expect(box(page, 3, "fajr_jamaat")).toHaveValue("07:15");
+    await expect(page.locator("#save")).toBeHidden();
+    await catchUp.click();
+    await expect(catchUp).toBeEnabled();
+    await page.unroute(STATE);
+    await catchUp.click();
+    await expect(behind).toBeHidden();
+    await expect(box(page, 3, "fajr_jamaat")).toHaveValue("07:15");
 
-    await page.unroute("**/admin/api/state");
-    await page.reload();
-    const item = page.locator("#notice-list li", { hasText: title });
-    await page.route("**/admin/api/state", (route) => route.abort());
+    await page.getByRole("link", { name: "Announcements" }).click();
+    await page.route(STATE, (route) => route.abort());
+    await writeAnnouncement(page, title);
+    await expect(said).toContainText(`Saved “${title}”. It will show from 5 January ${YEAR}.`);
+    await page.unroute(STATE);
+    await catchUp.click();
+    await expect(item).toBeVisible();
+    await page.route(STATE, (route) => route.abort());
     await item.getByRole("button", { name: /^Delete/ }).click();
     await item.getByRole("button", { name: "Delete it" }).click();
-    await expect(said).toContainText(`Deleted “${title}”. The list below couldn’t be read again`);
+    await expect(said).toContainText(`Deleted “${title}”.`);
+    await expect(item).toHaveCount(0);
+    await expect(behind).toBeVisible();
   } finally {
     await removeNotices(request, baseURL!, title);
   }
+});
+
+test("a save that nobody could tell about is settled once the page is read again", async ({ page }) => {
+  await open(page);
+  await importJanuary(page);
+  await box(page, 3, "fajr_jamaat").fill("07:15");
+  await box(page, 3, "fajr_jamaat").press("Enter");
+  await loseAnswer(page, "days");
+  await page.route(STATE, (route) => route.abort());
+  await page.locator("#save").click();
+  await expect(page.locator("#dock-note")).toContainText("so this may not have gone through");
+  await page.unrouteAll();
+  // As when someone comes back to this tab.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.locator("#dock-note")).toHaveText("Saved.");
+
+  // Or when the change is thrown away, because the boxes then go back to the saved times.
+  await box(page, 3, "fajr_jamaat").fill("07:20");
+  await box(page, 3, "fajr_jamaat").press("Enter");
+  await loseAnswer(page, "days");
+  await page.route(STATE, (route) => route.abort());
+  await page.locator("#save").click();
+  await expect(page.locator("#dock-note")).toContainText("so this may not have gone through");
+  await page.unrouteAll();
+  await page.getByRole("button", { name: "Discard" }).click();
+  await page.getByRole("button", { name: "Discard them" }).click();
+  await expect(box(page, 3, "fajr_jamaat")).toHaveValue("07:20");
+});
+
+test("what was just saved doesn’t count as unsaved when the sign-in runs out right after", async ({ page }) => {
+  await open(page);
+  await importJanuary(page);
+  await page.route(STATE, (route) => route.fulfill({ status: 302, headers: { location: "https://team.example/login" } }));
+  await box(page, 3, "fajr_jamaat").fill("07:15");
+  await box(page, 3, "fajr_jamaat").press("Enter");
+  await page.locator("#save").click();
+  await expect(page.locator("#reconnect")).toContainText("Your sign-in has run out.");
+  await expect(page.locator("#reconnect")).not.toContainText("haven’t saved");
+  await expect(page.locator("#dock-note")).toHaveText("Saved. 1 day changed.");
+});
+
+test("the next announcement can be written while the page is still reading after the last one", async ({ page, request, baseURL }) => {
+  const title = `First ${MARK}`;
+  try {
+    await open(page, "#announcements");
+    const letGo = await holdState(page);
+    await writeAnnouncement(page, title);
+    await expect(page.locator("#notice-note")).toContainText(`Saved “${title}”.`);
+    await page.getByRole("button", { name: "Write an announcement" }).click();
+    await page.getByLabel("Title", { exact: true }).fill("The next one");
+    await letGo();
+    await expect(page.locator("#notice-list li", { hasText: title })).toHaveCount(1);
+    await expect(page.getByLabel("Title", { exact: true })).toHaveValue("The next one");
+  } finally {
+    await removeNotices(request, baseURL!, title);
+  }
+});
+
+test("two people can work on the same announcement", async ({ page, request, baseURL }) => {
+  const title = `Shared ${MARK}`, headers = { origin: baseURL! }, item = page.locator("#notice-list li", { hasText: title });
+  const notice = { label: "", title, body: "At 2 pm", tv: "", sky: "day", from: iso(5), until: null };
+  const saved = async () => ((await (await request.get("/admin/api/state")).json()) as { notices: { id: number; title: string; body: string; tv: string }[] }).notices.filter((n) => n.title === title);
+  const text = page.getByLabel("Text", { exact: true }), tv = page.getByLabel("One line for the TV");
+  try {
+    await request.post("/admin/api/notices", { headers, data: notice });
+    await open(page, "#announcements");
+    const path = `/admin/api/notices/${(await saved())[0]!.id}`;
+
+    // Changed since this page was read, and then again while the form is open.
+    await request.put(path, { headers, data: { ...notice, body: "At 3 pm" } });
+    await item.getByRole("button", { name: /^Edit/ }).click();
+    await expect(text).toHaveValue("At 3 pm");
+    await request.put(path, { headers, data: { ...notice, body: "At 4 pm" } });
+    await tv.fill("Come along");
+    await page.getByRole("button", { name: "Save the changes" }).click();
+    await expect(page.locator("#notice-note")).toContainText(`Saved “${title}”.`);
+    expect(await saved()).toMatchObject([{ body: "At 4 pm", tv: "Come along" }]);
+
+    // Nobody can tell if this went through, so changing it back has to be saved as well.
+    await item.getByRole("button", { name: /^Edit/ }).click();
+    await tv.fill("Stay away");
+    await loseAnswer(page, "notices/*");
+    let sent = false;
+    await page.route(STATE, (route) => (sent ? route.abort() : route.continue()));
+    await page.route("**/admin/api/notices/*", async (route) => {
+      sent = true;
+      await route.fallback();
+    });
+    await page.getByRole("button", { name: "Save the changes" }).click();
+    await expect(page.locator("#form-note")).toContainText("so this may not have gone through");
+    expect(await saved()).toMatchObject([{ tv: "Stay away" }]);
+    await page.unrouteAll();
+    await tv.fill("Come along");
+    await page.getByRole("button", { name: "Save the changes" }).click();
+    await expect(page.locator("#notice-note")).toContainText(`Saved “${title}”.`);
+    expect(await saved()).toMatchObject([{ tv: "Come along" }]);
+
+    // Deleted while the form is open.
+    await item.getByRole("button", { name: /^Edit/ }).click();
+    await text.fill("At 5 pm");
+    await request.delete(path, { headers });
+    await page.getByRole("button", { name: "Save the changes" }).click();
+    await expect(page.locator("#form-note")).toContainText("Add it again to keep it.");
+    await page.getByRole("button", { name: "Add this announcement" }).click();
+    await expect(page.locator("#notice-note")).toContainText(`Saved “${title}”.`);
+    expect(await saved()).toMatchObject([{ body: "At 5 pm", tv: "Come along" }]);
+
+    // And before it is opened.
+    await request.delete(`/admin/api/notices/${(await saved())[0]!.id}`, { headers });
+    await item.getByRole("button", { name: /^Edit/ }).click();
+    await expect(page.locator("#notice-note")).toContainText("Someone has deleted this announcement.");
+    await expect(item).toHaveCount(0);
+  } finally {
+    await removeNotices(request, baseURL!, title);
+  }
+});
+
+test("a slow Edit opens nothing over what someone has gone on to", async ({ page, request, baseURL }) => {
+  const titles = [`One ${MARK}`, `Two ${MARK}`] as const, headers = { origin: baseURL! };
+  const edit = (title: string) => page.locator("#notice-list li", { hasText: title }).getByRole("button", { name: /^(Edit|Opening)/ });
+  try {
+    for (const title of titles) await request.post("/admin/api/notices", { headers, data: { label: "", title, body: "", tv: "", sky: "day", from: iso(5), until: null } });
+    await open(page, "#announcements");
+    let letGo = await holdState(page);
+    await edit(titles[0]).click();
+    await edit(titles[1]).click();
+    await letGo();
+    await expect(page.getByLabel("Title", { exact: true })).toHaveValue(titles[1]);
+    await page.getByRole("button", { name: "Cancel" }).click();
+    letGo = await holdState(page);
+    await edit(titles[0]).click();
+    await page.getByRole("link", { name: "Times", exact: true }).click();
+    await letGo();
+    await page.getByRole("link", { name: "Announcements" }).click();
+    await expect(edit(titles[0])).toHaveText("Edit");
+    await expect(page.getByLabel("Title", { exact: true })).toHaveCount(0);
+  } finally {
+    for (const title of titles) await removeNotices(request, baseURL!, title);
+  }
+});
+
+test("a slow reading after a save leaves alone what has been done since", async ({ page }) => {
+  await open(page);
+  // After an import: the month, and what is being typed.
+  const review = page.locator("#review");
+  await page.setInputFiles("#file", csv(JANUARY.map((d) => line(d))));
+  await expect(review.getByRole("button", { name: "Save 31 days" })).toBeVisible();
+  let letGo = await holdState(page);
+  await review.getByRole("button", { name: "Save 31 days" }).click();
+  await expect(page.locator("#import-note")).toContainText("Saved. 31 days added.");
+  await expect(page.locator("#month-title")).toHaveText(`January ${YEAR}`);
+  await box(page, 4, "isha_jamaat").click();
+  await page.keyboard.type("201");
+  await letGo();
+  await expect(page.locator("#changes li").first()).toContainText(`Imported ${MARK}.csv`);
+  await page.keyboard.type("5");
+  await page.keyboard.press("Enter");
+  await expect(box(page, 4, "isha_jamaat")).toHaveValue("20:15");
+  await expect(page.locator("#import-note")).toContainText("Saved. 31 days added.");
+
+  // After a save by hand: what was read before the next save doesn’t put its old time back.
+  const early = await page.request.get("/admin/api/state"), body = await early.text();
+  await page.route(STATE, async (route) => {
+    await second;
+    await route.fulfill({ response: early, body });
+  }, { times: 1 });
+  let saved!: () => void;
+  const second = new Promise<void>((resolve) => (saved = resolve));
+  await page.locator("#save").click();
+  await expect(page.locator("#dock-note")).toContainText("Saved. 1 day changed.");
+  letGo = await holdState(page);
+  await box(page, 5, "isha_jamaat").fill("20:30");
+  await box(page, 5, "isha_jamaat").press("Enter");
+  await page.locator("#save").click();
+  await expect(page.locator("#dock-note")).toContainText("Saved. 1 day changed.");
+  saved();
+  await page.waitForTimeout(300);
+  await expect(box(page, 5, "isha_jamaat")).toHaveValue("20:30");
+  await letGo();
+  await expect(box(page, 5, "isha_jamaat")).toHaveValue("20:30");
 });
 
 test("changes the mosque details and puts them back", async ({ page }) => {
@@ -334,10 +590,47 @@ test("changes the mosque details and puts them back", async ({ page }) => {
   // The phone number, because the tests of the TV run at the same time and count on the minutes staying as they are.
   const phone = page.getByLabel("Phone"), before = await phone.inputValue();
   for (const value of [before === "020 7946 0001" ? "020 7946 0002" : "020 7946 0001", before]) {
+    // The first time the answer gets lost, and the page finds out by itself that it is saved.
+    if (value !== before) await loseAnswer(page, "site");
+    else await page.unrouteAll();
     await phone.fill(value);
     await page.getByRole("button", { name: "Save the details" }).click();
     await expect(page.locator("#details-note")).toContainText("Saved.");
     await page.reload();
     await expect(phone).toHaveValue(value);
+  }
+});
+
+test("saving one detail leaves the others as someone else has just saved them", async ({ page, request, baseURL }) => {
+  const headers = { origin: baseURL! }, { site } = (await (await request.get("/admin/api/state")).json()) as { site: { phone: string; address: string } };
+  const elsewhere = (phone: string) => request.put("/admin/api/site", { headers, data: { phone } });
+  const save = page.getByRole("button", { name: "Save the details" }), address = page.getByLabel("Address");
+  try {
+    await open(page, "#details");
+    await elsewhere("020 7946 0003");
+    await address.fill(`1 ${MARK}`);
+    await save.click();
+    await expect(page.locator("#details-note")).toContainText("Saved.");
+    await expect(page.getByLabel("Phone")).toHaveValue("020 7946 0003");
+    await elsewhere("020 7946 0004");
+    await address.fill(`2 ${MARK}`);
+    const sent = page.waitForRequest("**/admin/api/site");
+    await save.click();
+    expect((await sent).postDataJSON()).toEqual({ address: `2 ${MARK}` });
+    await expect(page.getByLabel("Phone")).toHaveValue("020 7946 0004");
+
+    // Nobody can tell if this went through, so putting it back has to be saved as well.
+    await loseAnswer(page, "site");
+    await page.route(STATE, (route) => route.abort());
+    await address.fill(`3 ${MARK}`);
+    await save.click();
+    await expect(page.locator("#details-note")).toContainText("so this may not have gone through");
+    await page.unrouteAll();
+    await address.fill(`2 ${MARK}`);
+    await save.click();
+    await expect(page.locator("#details-note")).toContainText("Saved.");
+    await expect(address).toHaveValue(`2 ${MARK}`);
+  } finally {
+    await request.put("/admin/api/site", { headers, data: { phone: site.phone, address: site.address } });
   }
 });
