@@ -1,7 +1,7 @@
 import { Timetable, whatsNext, type Day, type Next } from "../shared/day.ts";
 import { belowTheSky } from "../shared/below.ts";
 import { escape } from "../shared/html.ts";
-import { monthHead, monthTable, pickMonth } from "../shared/month.ts";
+import { monthBody, monthHead, monthLinks, monthLook, pickMonth } from "../shared/month.ts";
 import { onPath } from "../shared/path.ts";
 import { gradient, paletteAt } from "../shared/sky.ts";
 import type { Payload, Site } from "../shared/site.ts";
@@ -22,6 +22,8 @@ interface Fill {
   footer?: string;
   /** Style for the root element: the colours of this moment, so the page never flashes. */
   style?: string;
+  /** Whether the month page is in its light or its dark colours. */
+  look?: "day" | "night";
   data?: Payload;
   status?: 200 | 404;
 }
@@ -44,6 +46,7 @@ async function send(c: C, file: string, fill: Fill): Promise<Response> {
     .on("main", { element: (e) => void e.setInnerContent(fill.main, { html: true }) })
     .on("footer", { element: (e) => void e.setInnerContent(fill.footer ?? "", { html: true }) });
   if (fill.style) rewriter.on("html", { element: (e) => void e.setAttribute("style", fill.style!) });
+  if (fill.look) rewriter.on("html", { element: (e) => void e.setAttribute("data-look", fill.look!) });
   if (fill.data) {
     // "<" is the one character that could end the script block early.
     const json = JSON.stringify(fill.data).replace(/</g, "\\u003c");
@@ -153,20 +156,21 @@ export async function todayPage(c: C): Promise<Response> {
 
 /* ---------- Month ---------- */
 
+const ARROW = (d: string): string => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+
 export async function timetablePage(c: C): Promise<Response> {
   const payload = await readPayload(c.env.DB), table = new Timetable(payload), clock = ukClock(Date.now());
   const month = pickMonth(table, c.req.query("month") ?? null, clock.day), shift = payload.site.hijriShift;
   const { title, note } = monthHead(table, month, shift);
-  const p = paletteAt(table.day(clock.day), clock.minutes, true);
   return send(c, "/timetable", {
     title: `${title} timetable, ${payload.site.name}`,
     description: `Beginning and Jama’ah times for every day of ${title}.`,
-    style: paletteStyle(momentOf(payload)),
-    main: `<div class="mhead" id="mhead" style="background:${gradient(p.stops.slice(0, 2), [0, 1])}">${bar(payload.site, "/timetable")}
-<div class="mtitle"><div><h1 id="mname">${title}</h1><p><span id="msub">${note}</span><span class="key"> Light figures are when each prayer begins, bold figures are Jama’ah.</span></p></div>
-<div class="mnav"><button type="button" id="mprev">Previous<span> month</span></button><button type="button" id="mtoday">Today</button><button type="button" id="mnext">Next<span> month</span></button><button type="button" id="mprint">Print</button></div></div></div>
-<div class="mt" role="table" aria-label="Monthly timetable" id="mt">${monthTable(table, month, clock.day, shift)}</div>
-<p class="mnote">Each row is coloured by the sky at that prayer on that day. Choose a date to see its sun path.</p>`,
+    look: monthLook(table.day(clock.day), clock.minutes),
+    main: `<div class="mhead"><svg id="town" aria-hidden="true" viewBox="0 20 2200 140" preserveAspectRatio="xMidYMax slice"></svg>${bar(payload.site, "/timetable")}
+<div class="mtitle"><div><h1 id="mname">${title}</h1><p id="msub">${note}</p></div>
+<div class="mnav"><button type="button" id="mprev" aria-label="Previous month">${ARROW("M15 5l-7 7 7 7")}</button><button type="button" id="mnext" aria-label="Next month">${ARROW("M9 5l7 7-7 7")}</button><button type="button" id="mtoday">Go to today</button><button type="button" id="mprint">Print</button></div></div>
+<nav class="months" id="months" aria-label="Months">${monthLinks(table, month)}</nav></div>
+<div class="mbody" id="mbody">${monthBody(table, month, clock.day, shift)}</div>`,
     footer: foot(payload.site),
     data: payload,
   });

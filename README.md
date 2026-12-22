@@ -5,7 +5,7 @@ The mosque's website: today's prayer and Jama’ah times under a sky that follow
 | Page | What it is |
 | --- | --- |
 | `/` | Today: countdown to the next Jama’ah, all times, Jumu’ah, changes this week, announcements |
-| `/timetable` | A month at a time. Prints on one sheet of A4 |
+| `/timetable` | A month at a time, with the days on which Jama’ah times change. Prints on one sheet of A4 |
 | `/tv` | The wall screen. Open it on the TV and leave it |
 | `/admin` | Import and change times, write announcements, edit the mosque's details |
 
@@ -27,6 +27,7 @@ One Cloudflare Worker (`src/worker`, Hono) serves everything. It writes the time
 
 - **Times** are minutes after midnight on the UK clock. Pages and TVs show UK time whatever their own clock or time zone says.
 - **The sky** is drawn from the sun's height, worked out in `src/shared/sun.ts` and fitted to each day's own sunrise and Maghrib. It is only a picture: no time shown to anyone is calculated. The sun is on its path (`src/shared/path.ts`) from before Fajr until an hour after Isha Jama’ah, and gone for the rest of the night.
+- **The month** (`src/shared/month.ts`) has a pale lane for each prayer’s Jama’ah times. A lane breaks where the time changes, and the first new time is gold. Maghrib moves every day, so it is never marked as new. The page is light from sunrise to Maghrib and dark at night, and always light on paper.
 - **Spreadsheets** are read in the browser by `src/shared/sheet.ts`, which copes with most layouts, and checked by `src/shared/check.ts` both there and on the server.
 - **The logo** is `public/logo.svg`. After changing it, run `node scripts/make-icons.ts` to draw the app icons and the link preview again.
 - **The TV page** has to run on browsers as old as Chromium 68, so `tv.ts`, `tv.css` and the code they share avoid newer features.
