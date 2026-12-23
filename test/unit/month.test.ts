@@ -3,7 +3,7 @@ import december from "../../seed/2026-12.csv?raw";
 import year from "../../seed/2027.csv?raw";
 import { plan } from "../../src/shared/check.ts";
 import { COLUMNS, Timetable } from "../../src/shared/day.ts";
-import { isNew, monthBody, monthHead, monthLinks, monthLook } from "../../src/shared/month.ts";
+import { isNew, monthBody, monthHead, monthLinks, monthLook, pickMonth } from "../../src/shared/month.ts";
 import { mergeSheets, readCsv, readSheet } from "../../src/shared/sheet.ts";
 import { DAY_MS, isFriday, pack, time12, toDate, toMs, type DayRow } from "../../src/shared/times.ts";
 
@@ -198,7 +198,7 @@ describe("the month", () => {
   test("without times says so", () => {
     expect(plain(body("2028-01"))).toBe("There are no times for this month yet.");
     expect(plain(body("2027-01", timetable([])))).toBe("There are no times for this month yet.");
-    expect(monthLinks(timetable([]), toMs("2027-01-01"))).toBe("");
+    expect(monthLinks(timetable([]), toMs("2027-01-01"), toMs("2027-01-01"))).toBe("");
   });
 
   test.each([
@@ -210,10 +210,19 @@ describe("the month", () => {
   });
 
   test("links to every month of the timetable", () => {
-    const links = monthLinks(table, toMs("2027-03-01"));
+    const links = monthLinks(table, toMs("2027-03-01"), toMs("2027-03-05"));
     expect(plain(links)).toBe("Dec 2026 Jan 2027 Feb Mar Apr May Jun Jul Aug Sept Oct Nov Dec");
     expect(links.match(/aria-current/g)).toHaveLength(1);
     expect(links).toContain('<a href="/timetable?month=2027-03" data-month="2027-03" aria-current="true">Mar</a>');
+  });
+
+  test("next year opens on 1 December", () => {
+    const before = toMs("2026-11-30"), december = toMs("2026-12-01"), long = timetable([{ ...rows[0]!, date: "2026-11-01" }, ...rows]);
+    expect(plain(monthLinks(long, before, before))).toBe("Nov 2026 Dec");
+    expect(plain(monthLinks(long, december, december))).toBe("Nov 2026 Dec Jan 2027 Feb Mar Apr May Jun Jul Aug Sept Oct Nov Dec");
+    expect([before, december].map((today) => pickMonth(long, "2027-02", today))).toEqual([toMs("2026-12-01"), toMs("2027-02-01")]);
+    // What comes next is known all the same, so nobody is caught out by the first Friday of January.
+    expect(plain(body("2026-12", long, "2026-11-30"))).toContain("Next: Fri 15 Jan Asr 2:45");
   });
 });
 

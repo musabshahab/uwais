@@ -36,6 +36,15 @@ export class Timetable {
     this.last = dates.length ? Math.max(...dates) : NaN;
   }
 
+  /**
+   * The last day that visitors can turn to: the end of this year, or in December of the next one. A page has next
+   * year's times long before that, so a TV or a phone without a connection goes on into January.
+   */
+  end(today: number): number {
+    const date = new Date(today), december = date.getUTCMonth() === 11;
+    return Math.min(this.last, Date.UTC(date.getUTCFullYear() + (december ? 1 : 0), 11, 31));
+  }
+
   get empty(): boolean {
     return this.rows.size === 0;
   }

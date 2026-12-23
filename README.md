@@ -50,7 +50,21 @@ npm run build                                       # type checks and builds
 
 `npm run load` takes any CSV or Excel timetable, checks it, and shows what it would change with `--dry-run`. With `--remote` it changes the real database, which needs `CLOUDFLARE_API_TOKEN`. Use the admin page for everyday changes.
 
-`npm run make-year -- 2028 2028.csv` makes the timetable of another year, as a file for the admin page. The beginnings are those of the same dates in `seed/2027.csv`, moved to that year’s clock changes. The Jama’ah times follow the mosque’s rules, which are in `scripts/timetable-rules.ts`. A test checks that the rules give `seed/2027.csv` back exactly, so change both together.
+`npm run make-year -- 2028 2028.csv` makes the timetable of another year, as a file for the admin page. The beginnings are those of the same dates in `seed/2027.csv`, moved to that year’s clock changes. The Jama’ah times follow the mosque’s rules, which are in `scripts/timetable-rules.ts`. A test checks that the rules give every year in `seed/` back exactly, so after a change of the rules make all of those files again. A correction by hand doesn’t belong there, but on the admin page.
+
+`npm run year-files -- 2028` makes two spreadsheets of `seed/2028.csv` in `calendar/`: `Prayer timetable 2028.xlsx`, laid out like the mosque’s own file, and `timetable-2028-both.xlsx`, the mosque’s import template for other systems. Git leaves that folder out.
+
+## Every December
+
+Visitors can turn to next year from 1 December. That happens by itself, also on screens that are already open, and the TV goes on into January by itself too. The times have to be in the database by then, so each year is made two years ahead. On 1 December 2027 it is 2029’s turn:
+
+1. Look at next January on the timetable page. If it isn’t there, the times of next year are missing from the database.
+2. `npm run make-year -- 2029 seed/2029.csv` says when Ramadan is, and which times are worth a look. Check the clock changes on [gov.uk](https://www.gov.uk/when-do-the-clocks-change).
+3. `npm run year-files -- 2029` makes the spreadsheets.
+4. `npm test`, and a pull request with the new file in `seed/`.
+5. Import `Prayer timetable 2029.xlsx` on the admin page, or `npm run load -- --remote seed/2029.csv`. The admin page then says that times are in place until 31 December 2029. Visitors can’t turn to them before December 2028, and until then they can be corrected like any other times.
+
+A year that is in the database already is never made again, because the mosque may have corrected it on the admin page.
 
 ## Going live
 

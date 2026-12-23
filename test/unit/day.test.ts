@@ -215,4 +215,10 @@ describe("a day of the timetable", () => {
     expect([table.first, table.last]).toEqual([toMs("2026-12-22"), toMs("2027-12-31")]);
     expect(timetable([]).empty).toBe(true);
   });
+
+  test("the last day visitors can turn to", () => {
+    const end = (today: string): string => toDate(table.end(toMs(today)));
+    expect(["2026-01-01", "2026-11-30", "2026-12-01", "2026-12-31", "2027-01-01", "2027-12-31"].map(end)).toEqual(["2026-12-31", "2026-12-31", "2027-12-31", "2027-12-31", "2027-12-31", "2027-12-31"]);
+    expect(timetable([]).end(toMs("2027-01-01"))).toBeNaN();
+  });
 });

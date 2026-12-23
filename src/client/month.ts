@@ -18,6 +18,8 @@ const news = (): HTMLDetailsElement | null => document.querySelector("details.mn
 function show(): void {
   open = news()?.open ?? open;
   today = live.clock().day;
+  // Today decides how far a visitor can turn, so the address may mean another month than a moment ago.
+  month = pickMonth(live.table, asked(), today);
   const { table } = live, shift = live.payload.site.hijriShift, { title, note } = monthHead(table, month, shift);
   setText($("mname"), title);
   setText($("msub"), note);
@@ -30,10 +32,10 @@ function show(): void {
   // The Share button of a phone's browser may send this address, and not the one in its bar.
   document.querySelector<HTMLLinkElement>("link[rel=canonical]")!.href = location.origin + monthPath(month, today);
   $<HTMLButtonElement>("mprev").disabled = table.empty || month <= monthOf(table.first);
-  $<HTMLButtonElement>("mnext").disabled = table.empty || month >= monthOf(table.last);
+  $<HTMLButtonElement>("mnext").disabled = table.empty || month >= monthOf(table.end(today));
 
   const months = $("months");
-  setHtml(months, monthLinks(table, month));
+  setHtml(months, monthLinks(table, month, today));
   const on = months.querySelector<HTMLElement>("[aria-current]");
   // The row of months is wider than a phone.
   if (on) months.scrollLeft = on.offsetLeft - (months.clientWidth - on.offsetWidth) / 2;
@@ -61,10 +63,7 @@ $("mtoday").onclick = () => {
   document.getElementById("today-row")?.scrollIntoView({ block: "center", behavior: stillness.matches ? "auto" : "smooth" });
 };
 $("mprint").onclick = () => print();
-addEventListener("popstate", () => {
-  month = pickMonth(live.table, asked(), today);
-  show();
-});
+addEventListener("popstate", show);
 
 /** Light while the sun is up, dark while it is down. */
 function light(): void {
@@ -80,10 +79,7 @@ show();
 // It may also stay open for days, or learn from the server that this device's date is wrong.
 setInterval(() => {
   light();
-  const { day } = live.clock();
-  if (day === today) return;
-  if (!asked()) month = pickMonth(live.table, null, day);
-  show();
+  if (live.clock().day !== today) show();
 }, 1000);
 live.follow(10);
 startApp();
