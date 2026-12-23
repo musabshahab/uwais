@@ -246,6 +246,24 @@ test("on a small phone another day’s times fit on the screen too, and the sun 
   expect(sun.y).toBeGreaterThan(back.y + back.height);
 });
 
+test("on phones the names of the rows stand inside the mark when that is on Fajr", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openAt(page, "/", "2027-01-14T01:00:00Z");
+  for (const width of [320, 360, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect.poll(async () => Math.round((await page.locator("#pillar").boundingBox())!.width), `the mark at ${width}`).toBe(Math.round((width - 24) / 6));
+    const room = await page.evaluate(() => {
+      const mark = document.querySelector("#pillar")!.getBoundingClientRect(), words = document.createRange();
+      return [...document.querySelectorAll("#times [role=rowheader]:not(.e)")].flatMap((name) => {
+        words.selectNodeContents(name);
+        const { left, right } = words.getBoundingClientRect();
+        return [left - mark.left, mark.right - right];
+      });
+    });
+    expect(Math.min(...room), `room at ${width}: ${room}`).toBeGreaterThan(2);
+  }
+});
+
 test("the page moves on to a new day by itself", async ({ page }) => {
   await openAt(page, "/", "2027-01-14T11:00:00Z");
   await page.clock.fastForward("24:00:00");
