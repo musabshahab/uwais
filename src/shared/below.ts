@@ -1,6 +1,6 @@
 /** What Today shows under the sky: Jumu’ah, the week's changes and the announcements. */
 
-import { comingChanges } from "./coming.ts";
+import { comingChanges, MOVES_ON } from "./coming.ts";
 import type { Day, Timetable } from "./day.ts";
 import { escape } from "./html.ts";
 import { gradient, skyAt } from "./sky.ts";
@@ -43,6 +43,6 @@ function thisWeek(table: Timetable, today: Day): string {
   const jumuah = friday
     ? `<div><h2>Jumu’ah</h2><p>${friday.date}</p></div><div><strong>${time12(friday.time)}<small>${friday.time < 720 ? "am" : "pm"}</small></strong><p>Dhuhr begins at ${time12(friday.day.begins[2]!)}</p></div>` : "";
   const list = changes.length
-    ? `<div class="changes"><h3>Jama’ah times changing</h3><ul>${changes.map((c) => `<li><span>${formatDay(c.ms, { weekday: "long", day: "numeric", month: "short" })}</span><b>${c.name}</b><span><s>${time12(c.from)}</s> <b>${time12(c.to)}</b></span></li>`).join("")}</ul></div>` : "";
+    ? `<div class="changes"><h3>Jama’ah times changing</h3><ul>${changes.map((c) => `<li><span>${formatDay(c.ms, { weekday: "long", day: "numeric", month: "short" })}</span><b>${c.name}</b><span><s>${time12(c.from)}</s> <b>${time12(c.to)}</b></span>${c.movesOn ? `<small>${MOVES_ON}</small>` : ""}</li>`).join("")}</ul></div>` : "";
   return `<section class="fri${friday && list ? " both" : ""}" aria-label="This week" style="background:${gradient(noon.slice(0, 2), [0, 1])}">${jumuah}${list}</section>`;
 }

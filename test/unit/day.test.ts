@@ -2,9 +2,11 @@ import { describe, expect, test } from "vitest";
 import december from "../../seed/2026-12.csv?raw";
 import year from "../../seed/2027.csv?raw";
 import { plan } from "../../src/shared/check.ts";
+import { belowTheSky } from "../../src/shared/below.ts";
+import { changeLines, comingChanges } from "../../src/shared/coming.ts";
 import { Timetable, whatsNext } from "../../src/shared/day.ts";
 import { mergeSheets, readCsv, readSheet } from "../../src/shared/sheet.ts";
-import { DAY_MS, instant, isFriday, pack, toMs, ukClock, type DayRow } from "../../src/shared/times.ts";
+import { DAY_MS, instant, isFriday, pack, toDate, toMs, ukClock, type DayRow } from "../../src/shared/times.ts";
 import { comingJumuah, headline, hijriText, wait, type Wait } from "../../src/shared/words.ts";
 
 const rows = plan(new Map(), mergeSheets([december, year].map((csv) => readSheet({ name: "Seed", rows: readCsv(csv) }))).patches).rows;
@@ -155,6 +157,38 @@ describe("the words", () => {
     expect(comingJumuah(table, toMs("2026-12-25"))).toMatchObject({ time: 765, date: "Today, Friday 25 December" });
     expect(comingJumuah(table, toMs("2027-12-31") + DAY_MS)).toBeNull();
     expect(comingJumuah(timetable(changed("2026-12-25", { jumuah: null })), toMs("2026-12-22"))).toBeNull();
+  });
+
+  test("the changes of the coming week, without what only moves with the sun", () => {
+    const days = rows.map((r) => (r.date >= "2027-02-08" && r.date <= "2027-03-08" ? { ...r, fajr_jamaat: r.fajr + 20, maghrib_jamaat: r.maghrib + 10 } : r));
+    const home = (today: string): string => belowTheSky(timetable(days), [], toMs(today)).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+    const fajr = (today: string): string[] => changeLines(comingChanges(timetable(days), toMs(today)).filter((c) => c.name === "Fajr"));
+    // The time of the first day doesn’t stay, and both places say so.
+    expect(fajr("2027-02-06")).toEqual(["From Monday 8 February: Fajr Jama’ah 6:26 am and then changing daily"]);
+    expect(home("2027-02-06")).toMatch(/Monday 8 Feb Fajr \d:\d\d 6:26 and then changing daily/);
+    expect(fajr("2027-02-15")).toEqual([]);
+    // The time of the day after Ramadan does.
+    expect(fajr("2027-03-02")).toEqual(["From Tuesday 9 March: Fajr Jama’ah 5:45 am"]);
+    expect(home("2027-03-02")).toContain("Tuesday 9 Mar Fajr 5:24 5:45");
+    expect(home("2027-03-02")).not.toContain("daily");
+  });
+
+  test("a time that starts to move with the sun, also where its first day has the old time or the sun stands still", () => {
+    /** From 5 January, with Fajr beginning at these minutes after 6:00 and its Jama’ah 20 minutes later from `start` until `end`. On other days it is at 7:00. */
+    const lines = (begins: number[], start: number, today: string, end = 99): string[] => {
+      const days = begins.map((m, n) => ({ ...rows[0]!, date: toDate(toMs("2027-01-05") + n * DAY_MS), fajr: 360 + m, fajr_jamaat: n < start || n >= end ? 420 : 380 + m }));
+      return changeLines(comingChanges(timetable(days), toMs(today)));
+    };
+    expect(lines([41, 41, 40, 39, 38, 37, 36], 2, "2027-01-05")).toEqual(["From Friday 8 January: Fajr Jama’ah 6:59 am and then changing daily"]);
+    expect(lines([41, 41, 40, 39, 38, 37, 36], 2, "2027-01-08")).toEqual([]);
+    expect(lines([48, 48, 48, 48, 49, 49, 50], 2, "2027-01-05")).toEqual(["From Thursday 7 January: Fajr Jama’ah 7:08 am and then changing daily"]);
+    // The same when it stops, on a day on which the old time is as much later as the beginning of Fajr.
+    expect(lines([32, 34, 36, 38, 40, 42, 44], 0, "2027-01-05", 4)).toEqual(["From Saturday 9 January: Fajr Jama’ah 7:00 am"]);
+  });
+
+  test("no time that stays is said to change daily", () => {
+    const said = rows.flatMap((r) => comingChanges(table, toMs(r.date))).filter((c) => c.movesOn && c.ms !== toMs("2027-02-08"));
+    expect(said).toEqual([]);
   });
 
   test("the Hijri date", () => {

@@ -63,8 +63,9 @@ h3 { font-size: 25px; line-height: 1.2; font-weight: 700; }
 .fri strong { display: block; font-weight: 300; font-size: clamp(56px, 8vw, 112px); line-height: .95; letter-spacing: -.02em; font-variant-numeric: lining-nums; }
 .fri strong small { font-size: .36em; letter-spacing: 0; font-weight: 500; margin-left: .15em; }
 .changes ul { list-style: none; margin-top: 12px; font-size: 20px; }
-.changes li { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, .8fr) auto; gap: 14px; padding: 9px 0; border-top: 1px solid #ffffff40; font-variant-numeric: tabular-nums lining-nums; }
-.changes li > :last-child { justify-self: end; }
+.changes li { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, .8fr) auto; gap: 2px 14px; padding: 9px 0; border-top: 1px solid #ffffff40; font-variant-numeric: tabular-nums lining-nums; }
+.changes li > :nth-child(3) { justify-self: end; }
+.changes small { grid-column: 1 / -1; font-size: 17px; text-align: right; }
 .changes s { opacity: .8; margin-right: 10px; }
 
 .news { padding: clamp(44px, 6vw, 88px) var(--pad); }
@@ -342,7 +343,7 @@ p.mnew > b { margin-right: 18px; }
   .times .ja { font-size: clamp(21px, 4.4vw, 34px); }
   .times .c { padding-inline: 0; }
   .land { padding-inline: 12px; }
-  .changes li { gap: 10px; font-size: 18px; }
+  .changes li { gap: 2px 10px; font-size: 18px; }
   .fri strong { font-size: clamp(38px, 15vw, 112px); }
 }
 @media (max-height: 820px) and (min-width: 761px) {

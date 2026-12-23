@@ -135,20 +135,72 @@ test("a TV that starts before the internet does asks again soon", async ({ page 
   await expect(page.locator("#clock")).toHaveText("4:05pm");
 });
 
-for (const [width, height] of [[1920, 1080], [1280, 720], [1080, 1920]] as const) {
+/** What the line along the bottom of the TV says in turn. Each has to fit on the screen, and none may push the times up. */
+async function tickerLines(page: Page, turns: number): Promise<string> {
+  const ticker = page.locator("#ticker"), { y, height } = (await ticker.boundingBox())!, seen = new Set<string>();
+  expect(y + height).toBeLessThan(page.viewportSize()!.height);
+  for (let n = 0; n < turns; n++) {
+    const line = await ticker.innerText();
+    seen.add(line);
+    expect(await ticker.evaluate((e) => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight), line).toBe(true);
+    expect(await ticker.boundingBox(), line).toMatchObject({ y, height });
+    // One line fades out before the next is written.
+    for (const wait of [11_000, 1000]) await page.clock.fastForward(wait);
+  }
+  return [...seen].join("; ");
+}
+
+/** Fajr’s Jama’ah as it is in Ramadan: 20 minutes after Fajr begins, and so at another time every day. */
+const fajrInRamadan = (days: DayTuple[]): DayTuple[] => days.map((day) => (day[0] >= "2027-02-08" && day[0] <= "2027-03-08" ? (day.with(7, day[1] + 20) as DayTuple) : day));
+
+test("Today says of a Fajr that moves with the sun that its new time doesn’t stay", async ({ page }) => {
+  timetable = fajrInRamadan(timetable);
+  await openAt(page, "/", "2027-02-07T11:00:00Z");
+  const fajr = page.locator(".changes li", { hasText: "Monday 8 Feb" }), words = fajr.getByText("and then changing daily");
+  for (const width of [1280, 360, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(words).toBeVisible();
+    // Under the time, on one line.
+    const [time, under] = [(await fajr.locator("b", { hasText: "6:26" }).boundingBox())!, (await words.boundingBox())!];
+    expect(under.y).toBeGreaterThanOrEqual(time.y + time.height - 4);
+    expect(under.height).toBeLessThan(32);
+  }
+  await expect(page.locator(".changes small")).toHaveCount(1);
+});
+
+// The last one is a tablet held upright, which has no room for the two rows of an upright TV.
+for (const [width, height] of [[1920, 1080], [1280, 720], [1080, 1920], [810, 1010]] as const) {
   test(`every line along the bottom of a ${width} by ${height} TV fits`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     // The clocks change that week, so every jamaat does.
     await openAt(page, "/tv", "2027-03-23T11:00:00Z");
-    const ticker = page.locator("#ticker"), seen = new Set<string>();
-    for (let n = 0; n < 12; n++) {
-      seen.add(await ticker.innerText());
-      expect(await ticker.evaluate((e) => e.scrollWidth <= e.clientWidth), await ticker.innerText()).toBe(true);
-      // One line fades out before the next is written.
-      for (const wait of [11_000, 1000]) await page.clock.fastForward(wait);
-    }
-    const all = [...seen].join("; ");
+    const all = await tickerLines(page, 12);
     for (const change of ["Fajr", "Dhuhr", "Asr", "Isha"]) expect(all).toMatch(new RegExp(`From Sunday 28 March: [^;]*${change} Jama’ah`));
+  });
+
+  test(`a ${width} by ${height} TV says of a Fajr that moves with the sun that its new time doesn’t stay`, async ({ page }) => {
+    timetable = fajrInRamadan(timetable);
+    await page.setViewportSize({ width, height });
+    await openAt(page, "/tv", "2027-02-07T11:00:00Z");
+    const all = await tickerLines(page, 6);
+    // In one piece on a TV, and in two on the tablet.
+    expect(width === 810 ? all.replace("and; From Monday 8 February: then", "and then") : all).toContain("From Monday 8 February: Fajr Jama’ah 6:26 am and then changing daily");
+  });
+
+  test(`announcements as long as they can be fit on a ${width} by ${height} TV in pieces, also when they start like a line of new times`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openAt(page, "/tv", "2027-02-02T11:00:00Z");
+    const notices = [
+      "From Monday 1 March: Quran classes for children aged 5 to 12 will be held in the main hall every weekday straight after Asr until Maghrib",
+      "From Friday 5 March we collect food for families in need. Please bring to the office before Asr: tins, rice, oil, dried fruit and toiletries",
+    ].map((tv, id) => ({ id, label: "", title: "News", body: "", tv, sky: "day", from: null, until: null }));
+    await page.unroute("**/api/times*");
+    await page.route("**/api/times*", (route) => answer(route, async ({ version }) => ({
+      version: version + 1, days: timetable, notices, now: await page.evaluate(() => Date.now()),
+    }), new URL("/api/times", page.url()).href));
+    await page.clock.fastForward("06:00");
+    const all = await tickerLines(page, 14);
+    for (const piece of ["From Monday 1 March: Quran classes", "until Maghrib", "From Friday 5 March we collect food", "dried fruit and toiletries"]) expect(all).toContain(piece);
   });
 }
 
