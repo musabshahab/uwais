@@ -394,6 +394,9 @@ for (const [name, change, site] of [
   ["with the mosque’s address", (days: DayTuple[]) => days, CONTACT],
   // The eighth value of a day is the Fajr Jama’ah.
   ["with a Fajr Jama’ah that moves every day", (days: DayTuple[]) => days.map((day, n) => day.with(7, (day[7] as number) - (n % 2) * 5) as DayTuple), CONTACT],
+  // Short months have a larger picture. Each of these was once too wide, or had words on top of each other.
+  ["with ten days of each month", (days: DayTuple[]) => days.filter(([date]) => +date.slice(8) <= 10 || date < "2027"), {}],
+  ["with sixteen days of each month", (days: DayTuple[]) => days.filter(([date]) => +date.slice(8) <= 16 || date < "2027"), {}],
 ] as const) {
   test(`every month prints as one sheet of A4, ${name}`, async ({ page }) => {
     timetable = change(timetable);
@@ -410,7 +413,7 @@ for (const [name, change, site] of [
     await everyMonth(page, site, async (month) => {
       await page.emulateMedia({ media: "print" });
       const wrong = await page.evaluate(() => {
-        const mm = 96 / 25.4, sheet = document.querySelector(".sheet")!, { left: x, top: y, width, height } = sheet.getBoundingClientRect(), parts = [];
+        const mm = 96 / 25.4, sheet = document.querySelector(".sheet")!, { left: x, top: y, width } = sheet.getBoundingClientRect(), parts = [];
         const walk = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT), range = document.createRange();
         for (let node = walk.nextNode(); node; node = walk.nextNode()) {
           if (!node.textContent!.trim()) continue;
@@ -422,11 +425,11 @@ for (const [name, change, site] of [
             parts.push({ text: node.textContent!.trim(), left: r.left - x, right: r.right - x, top: r.top - y + spare, bottom: r.bottom - y - spare });
           }
         }
-        const outside = parts.filter((a) => a.left < 9 * mm || a.right > width - 9 * mm || a.top < 9 * mm || a.bottom > height - 9 * mm).map((a) => `${a.text} is at the edge`);
+        const outside = parts.filter((a) => a.left < 9 * mm || a.right > width - 9 * mm || a.top < 9 * mm || a.bottom > (297 - 13) * mm).map((a) => `${a.text} is at the edge`);
         const touching = parts.flatMap((a, n) => parts.slice(n + 1).filter((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom).map((b) => `${a.text} touches ${b.text}`));
         return { words: parts.length, wrong: [...outside, ...touching] };
       });
-      expect(wrong.words, month).toBeGreaterThan(130);
+      expect(wrong.words, month).toBeGreaterThan(100);
       expect.soft(wrong.wrong, month).toEqual([]);
       await page.emulateMedia({ media: null });
     });
@@ -442,6 +445,20 @@ test("the browser’s own print menu prints the sheet, and only on paper", async
   await expect(page.locator(".p-foot")).toContainText("127.0.0.1");
   for (const web of ["main", "footer"]) await expect(page.locator(web)).toBeHidden();
   await expect(page.locator(".sheet")).toHaveCSS("print-color-adjust", "exact");
+});
+
+test("without a script, the month page is printed inside the paper’s margins, light even at night", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false }), page = await context.newPage();
+  await page.route("**/timetable?*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace(/data-look="\w+"/, 'data-look="night"') });
+  });
+  await page.goto("http://127.0.0.1:8787/timetable?month=2027-03");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("#mt")).toBeVisible();
+  await expect(page.locator("#paper")).toBeHidden();
+  await expect(page.locator(".mt .lane").first()).toHaveCSS("background-color", "rgb(230, 237, 245)");
+  await context.close();
 });
 
 test("the home page prints black on white", async ({ page }) => {

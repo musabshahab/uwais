@@ -18,13 +18,14 @@ const HEADINGS = ["Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"];
 /* ---------- how the sheet is shared out, in millimetres ---------- */
 
 const WIDE = 210;
-/** A hair less than A4, because a browser that rounds up would start a second sheet. */
+/** A hair less than A4, because a browser that rounds up would start a second page. */
 const HIGH = 296.8;
-const HEADING = 14, FOOT_LINE = 4.65, FOOT_EDGES = 15, CLOCKS = 5.6;
+/** Under the notes 14 mm stay empty, because many inkjet printers can’t reach the last 13. */
+const HEADING = 14, FOOT_LINE = 4.65, FOOT_EDGES = 14 + 4.6, CLOCKS = 5.6;
 /** How much taller a Friday is, for the word under its time. */
 const FRIDAY = 3.4;
 /** The rows take what the picture leaves. Only a month with few days, such as the timetable's first, leaves more to the picture. */
-const PICTURE = 62, TALLEST = 14;
+const PICTURE = 60, TALLEST = 14;
 
 /* ---------- the picture ---------- */
 
@@ -39,7 +40,7 @@ function daylight(days: Day[]): string {
   if (!part && most > first + 3 && most > last + 3) return `The longest day is ${span(most)}`;
   if (!part && least < first - 3 && least < last - 3) return `The shortest day is ${span(least)}`;
   if (first === last) return "";
-  return `The days ${last > first ? "grow" : "shorten"} by ${span(Math.abs(last - first))} ${part ? `from ${from} to ${formatDay(to, { day: "numeric", month: "long" })}` : "this month"}`;
+  return `The days ${last > first ? "grow" : "shorten"} by ${span(Math.abs(last - first))} ${part ? `from ${from} to ${formatDay(to, { day: "numeric", month: "short" })}` : "this month"}`;
 }
 
 /** The sun's own path for every day of the month, over the town. The night runs under the ground. */
@@ -47,16 +48,22 @@ function picture(days: Day[], head: number, long: boolean): string {
   // A larger picture has a larger town, and slightly larger words.
   const big = Math.min(1.9, head / PICTURE), text = 1 + (big - 1) * 0.3;
   const ground = head - 10.6 * text, horizon = ground - 5.6 * big;
-  const x = (m: Minutes): number => WIDE / 2 + ((m - 760) / 60) * 8.3 * (1 + (big - 1) * 0.6);
+  // When the clocks go forward, the last days stand aside to the right. The suns and their names stand there too, at the open end of the path.
+  const moved = days.find((day, n) => n > 0 && clocks(day)), last = days[days.length - 1]!;
+  const shown = moved && clocks(moved) > 0 ? last : days[Math.floor((days.length - 1) / 2)]!, at = shown.at;
+  // As wide as the names at both ends allow.
+  const room = WIDE / 2 - 13 - 7.5 * text, hour = Math.min(8.3 * (1 + (big - 1) * 0.6), room / (Math.max(760 - at[FAJR]!, at[ISHA]! - 760) / 60));
+  const x = (m: Minutes): number => WIDE / 2 + ((m - 760) / 60) * hour;
   // High suns are drawn a little lower than they are, so that June stays on the sheet and December still has an arc.
-  const above = (degrees: number): number => horizon - Math.max(0, degrees) ** 0.8 * 0.93 * big;
+  const above = (degrees: number): number => horizon - Math.max(0, degrees) ** 0.8 * 0.89 * big;
+  /** The ends of the path go down behind the roofs. */
+  const behind = (degrees: number): number => above(degrees) - Math.min(0, degrees) * 1.2 * big;
   const below = (degrees: number): number => ground - Math.min(0, degrees) * 0.42 * text;
   const line = (day: Day, from: Minutes, to: Minutes, y: (degrees: number) => number): string => {
     const sun = sunOf(day), steps = Math.ceil((to - from) / 6);
     return Array.from({ length: steps + 1 }, (_, i) => from + ((to - from) * i) / steps).map((m, i) => `${i ? "L" : "M"}${x(m).toFixed(2)} ${y(sun.height(m)).toFixed(2)}`).join("");
   };
 
-  const shown = days[Math.floor((days.length - 1) / 2)]!, at = shown.at;
   const place = (i: number): [number, number] => [x(at[i]!), (i === FAJR || i === ISHA ? below : above)(sunOf(shown).height(at[i]!))];
   const sun = (i: number, r: number): string => {
     const [cx, cy] = place(i), night = i === FAJR || i === ISHA;
@@ -67,25 +74,24 @@ function picture(days: Day[], head: number, long: boolean): string {
     return `<text${night ? ' class="p-white"' : ""} x="${(lx + dx * text).toFixed(2)}" y="${(ly + dy * text).toFixed(2)}" text-anchor="${anchor}">${HEADINGS[i]}</text>`;
   };
 
-  // When the clocks change, the sun stands an hour aside from that day on.
-  const moved = days.find((day, n) => n > 0 && clocks(day)), later = moved && clocks(moved) > 0;
+  // Says under the part of the path that has no suns which days it belongs to.
   let aside = "";
   if (moved) {
-    const last = days[days.length - 1]!, m = last.at[MAGHRIB]! - (later ? 195 : 100), n = new Date(moved.ms).getUTCDate();
-    aside = `<text class="p-small" x="${(x(m) + (later ? 1.4 : -3.4)).toFixed(2)}" y="${(above(sunOf(last).height(m)) + (later ? -1 : 3)).toFixed(2)}" text-anchor="${later ? "start" : "end"}">${moved === last ? "on" : "from"} the ${n}${n === 31 ? "st" : "th"}</text>`;
+    const later = clocks(moved) > 0, day = later ? days[0]! : last, m = day.at[MAGHRIB]! - 100, n = new Date(moved.ms - (later ? DAY_MS : 0)).getUTCDate();
+    aside = `<text class="p-small" x="${(x(m) - 3.4).toFixed(2)}" y="${(above(sunOf(day).height(m)) + 3).toFixed(2)}" text-anchor="end">${later ? "until" : moved === last ? "on" : "from"} the ${n}${n === 31 ? "st" : "th"}</text>`;
   }
 
   // The masjid stands a little to the left, so that a low winter sun is not behind its dome.
-  const scale = 0.095 * big, left = 105 - 24.4 * (1 + (big - 1) * 0.6) - 1109 * scale;
+  const scale = 0.095 * big, left = WIDE / 2 - 2.94 * hour - 1109 * scale;
   const streets = [-2297, 0, 2297].map((dx) => `<use href="#p-town" x="${dx}"/>`).join("");
   const words = daylight(days), noon = (x(at[SUNRISE]!) + x(at[MAGHRIB]!)) / 2;
   return `<svg class="p-sky" aria-hidden="true" viewBox="0 0 ${WIDE} ${head.toFixed(2)}" style="height:${head.toFixed(2)}mm"><defs><g id="p-town">${town()}</g></defs>
-<path class="p-path" d="${days.map((day) => line(day, day.at[SUNRISE]!, day.at[MAGHRIB]!, above)).join("")}"/>${sun(SUNRISE, 2.4)}${sun(MAGHRIB, 2.4)}
+<path class="p-path" d="${days.map((day) => line(day, day.at[SUNRISE]!, day.at[MAGHRIB]!, behind)).join("")}"/>${sun(SUNRISE, 2.4)}${sun(MAGHRIB, 2.4)}
 <g transform="translate(${left.toFixed(2)} ${(ground - 160 * scale).toFixed(2)}) scale(${scale})">${streets}</g>
 <rect class="p-ground" y="${(ground - 0.1).toFixed(2)}" width="${WIDE}" height="${(head - ground + 0.1).toFixed(2)}"/>
 <path class="p-night" d="${line(shown, at[FAJR]!, at[SUNRISE]!, below)}${line(shown, at[MAGHRIB]!, at[ISHA]!, below)}"/>
 ${sun(DHUHR, 3)}${sun(ASR, 2.4)}${sun(FAJR, 1.7)}${sun(ISHA, 1.7)}
-<g style="font-size:${(3.6 * text).toFixed(2)}px">${label(FAJR, -3, 1.2, "end")}${label(SUNRISE, -3.4, -1.9, "end")}${long ? label(DHUHR, 3.4, -2.2, "start") : label(DHUHR, 0, -4.4, "middle")}${later ? label(ASR, -5, 5.4, "end") + label(MAGHRIB, -9.5, -1.9, "end") : label(ASR, 3.4, -0.8, "start") + label(MAGHRIB, 3.4, -1.9, "start")}${label(ISHA, 3, 1.2, "start")}
+<g style="font-size:${(3.6 * text).toFixed(2)}px">${label(FAJR, -3, 1.2, "end")}${label(SUNRISE, -3.4, -1.9, "end")}${!long ? label(DHUHR, 0, -4.4, "middle") : place(DHUHR)[1] < 30 ? label(DHUHR, 0, 6.8, "middle") : label(DHUHR, 3.4, -2.9, "start")}${label(ASR, 3.2, -2.1, "start")}${label(MAGHRIB, 3.4, -1.9, "start")}${label(ISHA, 3, 1.2, "start")}
 <text class="p-white p-light" x="${noon.toFixed(2)}" y="${((ground + head) / 2 + 1.2 * text).toFixed(2)}" text-anchor="middle">${words}</text></g>${aside}</svg>`;
 }
 
@@ -101,21 +107,19 @@ const COLS = [15, 24.2, 11.4, 13.4, 1.4, 15, 1.4, 12.4, 13.8, 2.2, 11.4, 13.4, 2
 
 function times(table: Timetable, days: Day[], shift: number): string {
   const text = (m: Minutes | null | undefined): string => (m == null ? "" : time12(m));
-  // Figures stand right under each other, and the column of them in the middle of its lane.
-  const width = (list: string[]): string => (list.some((t) => t.length > 4) ? "2.33em" : "1.81em");
-  const wide = COLUMNS.map((i) => [width(days.map((day) => text(day.begins[i]))), width(days.map((day) => text(day.jamaat[i])))] as const);
-  const figures = (value: string, w: string): string => (value ? `<span style="width:${w}">${value}</span>` : "");
+  // The beginning times stand right under each other, and the column of them in the middle.
+  const wide = COLUMNS.map((i) => (days.some((day) => text(day.begins[i]).length > 4) ? "2.33em" : "1.81em"));
 
   const rows = days.map((day, n) => {
     const h = hijri(day.ms, shift), named = n === 0 || h.day === 1, before = days[n - 1], after = days[n + 1];
     const cells = COLUMNS.map((i) => {
-      const begins = `<td>${figures(text(day.begins[i]), wide[i]![0])}</td>`;
+      const begins = `<td><span style="width:${wide[i]}">${text(day.begins[i])}</span></td>`;
       if (i === SUNRISE) return begins;
       const fresh = isNew(table, day, i), none = day.jamaat[i] == null;
       const starts = !before || fresh || before.jamaat[i] == null || (n > 0 && clocks(day)), ends = !after || isNew(table, after, i) || after.jamaat[i] == null || clocks(after);
       const lane = none ? "" : `<i class="p-l${starts ? " p-s" : ""}${ends ? " p-e" : ""}"></i>`;
-      return `${begins}<td class="p-j${fresh ? " p-new" : ""}">${lane}<b>${figures(text(day.jamaat[i]), wide[i]![1])}</b>${isJumuah(day) && i === DHUHR ? "<small>Jumu’ah</small>" : ""}</td>`;
-    }).join('<td></td>');
+      return `${begins}<td class="p-j${fresh ? " p-new" : ""}">${lane}<b><span>${text(day.jamaat[i])}</span></b>${isJumuah(day) && i === DHUHR ? "<small>Jumu’ah</small>" : ""}</td>`;
+    }).join("<td></td>");
     const change = n > 0 && clocks(day) ? `<tr class="p-clocks"><td colspan="2"></td><td colspan="${COLS.length - 2}">The clocks go ${clocks(day) > 0 ? "forward" : "back"} 1 hour overnight</td></tr>` : "";
     return `${change}<tr${isJumuah(day) ? ' class="p-fri"' : ""}><td class="p-d"><i>${formatDay(day.ms, { weekday: "short" })}</i><b>${new Date(day.ms).getUTCDate()}</b></td>` +
       `<td class="p-h${named ? " p-named" : ""}"><span>${h.day}</span>${named ? h.short : ""}</td>${cells}</tr>`;
@@ -130,14 +134,17 @@ function times(table: Timetable, days: Day[], shift: number): string {
 /* ---------- the notes ---------- */
 
 function notes(table: Timetable, days: Day[]): string[] {
-  const lines = [], first = days.flatMap((day) => COLUMNS.filter((i) => isNew(table, day, i)).map((i) => day.jamaat[i]!))[0];
+  const lines = [];
+  let first: Minutes | null = null;
+  for (const day of days) for (const i of COLUMNS) if (first == null && isNew(table, day, i)) first = day.jamaat[i]!;
   if (first != null) lines.push(`<b class="p-key">${time12(first)}</b> A new Jama’ah time starts on this day`);
   const fridays = days.filter(isJumuah), jumuah = new Set(fridays.map((day) => day.jamaat[DHUHR]));
-  if (jumuah.size === 1) lines.push(`Jumu’ah is at ${time12(fridays[0]!.jamaat[DHUHR]!)} ${fridays.length > 1 ? "every Friday" : "on Friday"}`);
+  // Jumu’ah can be new while Dhuhr has had the same time for days, as after the clocks change.
+  if (jumuah.size === 1 && days.every((day) => !day.friday || isJumuah(day))) lines.push(`Jumu’ah is ${isNew(table, fridays[0]!, DHUHR) ? "now " : ""}at ${time12(fridays[0]!.jamaat[DHUHR]!)} ${fridays.length > 1 ? "every Friday" : "on Friday"}`);
   const maghrib = maghribNote(days).replace(/\. $/, "");
   if (maghrib) lines.push(maghrib);
-  const missing = days.flatMap((day) => COLUMNS.filter((i) => i !== SUNRISE).map((i) => day.jamaat[i] == null));
-  if (missing.includes(true)) lines.push(`${missing.includes(false) ? "Some" : "The"} Jama’ah times haven’t been added yet`);
+  const known = (day: Day): number => COLUMNS.filter((i) => day.jamaat[i] != null).length;
+  if (days.some((day) => known(day) < COLUMNS.length - 1)) lines.push(`${days.some(known) ? "Some" : "The"} Jama’ah times haven’t been added yet`);
   return lines;
 }
 
@@ -156,7 +163,8 @@ export function paper(table: Timetable, month: number, site: Site, host: string)
   const foot = FOOT_EDGES + lines * FOOT_LINE;
   const rest = HIGH - HEADING - foot - days.filter(isJumuah).length * FRIDAY - (days.some((day, n) => n > 0 && clocks(day)) ? CLOCKS : 0);
   const row = Math.min(TALLEST, (rest - PICTURE) / days.length), head = rest - row * days.length;
-  return `<div class="sheet${row > 9 ? " p-few" : ""}" style="--row:${row.toFixed(3)}mm;--fri:${(row + FRIDAY).toFixed(3)}mm">
+  // The browser adds no address and no date where the paper has no margin. Only with a sheet: without one, the page itself is printed.
+  return `<style>@page{size:A4 portrait;margin:0}</style><div class="sheet${head > 80 ? " p-few" : ""}" style="--row:${row.toFixed(3)}mm;--fri:${(row + FRIDAY).toFixed(3)}mm">
 <div class="p-head" style="height:${head.toFixed(2)}mm">${picture(days, head, title.length > 11)}
 <p class="p-month"><b>${name}</b> ${year}</p><p class="p-hijri">${note.replace(" and ", " and<br>")}</p>
 <p class="p-name">${escape(site.name)}<img src="/logo.svg" alt=""></p></div>

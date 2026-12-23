@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import december from "../../seed/2026-12.csv?raw";
 import year from "../../seed/2027.csv?raw";
@@ -36,13 +35,20 @@ describe("the sheet of a month", () => {
         const cells = written[n]!.split("</td>").map(plain), times = [...cells.slice(2).join(" ").matchAll(/\d+:\d\d/g)].map(([t]) => t);
         expect(cells[0], month).toBe(`${formatDay(day.ms, { weekday: "short" })} ${new Date(day.ms).getUTCDate()}`);
         expect(times, toDate(day.ms)).toEqual(COLUMNS.flatMap((i) => [day.begins[i], ...(i === 1 ? [] : [day.jamaat[i]])]).map((m) => time12(m!)));
-        const fresh = [...written[n]!.matchAll(/class="p-j p-new".*?<span[^>]*>([\d:]+)/g)].map((m) => m[1]);
+        const fresh = [...written[n]!.matchAll(/class="p-j p-new".*?<span>([\d:]+)/g)].map((m) => m[1]);
         expect(fresh, toDate(day.ms)).toEqual(COLUMNS.filter((i) => isNew(table, day, i)).map((i) => time12(day.jamaat[i]!)));
         expect(written[n]!.includes("Jumu’ah"), toDate(day.ms)).toBe(isFriday(day.ms));
         days++;
       });
     }
     expect(days).toBe(375);
+  });
+
+  test("names its columns, and has the Hijri day as the office set it", () => {
+    expect(part(sheet("2027-01"), "<thead>", "</thead>")).toBe("Fajr Sunrise Dhuhr Asr Maghrib Isha" + " Begins Jama’ah".repeat(5));
+    const hijri = (site: Partial<Site>): string[] => bodyRows(sheet("2027-02", table, site)).slice(6, 9).map((row) => plain(row.split("</td>")[1]!));
+    expect(hijri({})).toEqual(["30", "1 Ramadan", "2"]);
+    expect(hijri({ hijriShift: -1 })).toEqual(["29", "30", "1 Ramadan"]);
   });
 
   test("says what it is about, in words that are true", () => {
@@ -54,7 +60,7 @@ describe("the sheet of a month", () => {
     expect(picture(sheet("2027-06"))).toContain("The longest day is 17 hours 27 minutes");
     expect(picture(sheet("2027-12"))).toContain("The shortest day is 7 hours 15 minutes");
     // Of December 2026 there are only ten days, without a new time.
-    expect(picture(sheet("2026-12"))).toContain("The days grow by 6 minutes from 22 to 31 December");
+    expect(picture(sheet("2026-12"))).toContain("The days grow by 6 minutes from 22 to 31 Dec");
     expect(notes(sheet("2026-12"))).toBe("Jumu’ah is at 12:45 on Friday Maghrib Jama’ah is 5 minutes after Maghrib begins uwaisfoundation.com");
   });
 
@@ -65,7 +71,7 @@ describe("the sheet of a month", () => {
     expect([at("2027-03"), at("2027-10")]).toEqual([27, 30]);
     expect(sheet("2027-03")).toContain("The clocks go forward 1 hour overnight");
     expect(sheet("2027-10")).toContain("The clocks go back 1 hour overnight");
-    expect(picture(sheet("2027-03"))).toContain("from the 28th");
+    expect(picture(sheet("2027-03"))).toContain("until the 27th");
     expect(picture(sheet("2027-10"))).toContain("on the 31st");
   });
 
@@ -79,18 +85,22 @@ describe("the sheet of a month", () => {
     expect(sheet("2027-01", timetable([]))).toBe("");
   });
 
-  test("names a Jumu’ah time only when every Friday has the same", () => {
+  test("names a Jumu’ah time only when every Friday has the same, and says when it is new", () => {
     const moved = rows.map((r) => (isFriday(toMs(r.date)) ? { ...r, jumuah: r.date < "2027-01-15" ? 780 : 795 } : r));
     expect(notes(sheet("2027-01", timetable(moved)))).not.toContain("Jumu’ah is at");
     expect(notes(sheet("2027-02", timetable(moved)))).toContain("Jumu’ah is at 1:15 every Friday");
+    const without = rows.map((r) => (r.date === "2027-01-15" ? { ...r, jumuah: null } : r));
+    expect(notes(sheet("2027-01", timetable(without)))).not.toContain("Jumu’ah is");
+    // The Dhuhr before it has had this time since the clocks changed, so its gold patch needs a word.
+    expect(MONTHS.filter((month) => notes(sheet(month)).includes("Jumu’ah is now at"))).toEqual(["2027-04", "2027-11"]);
   });
 
   test("gives the rows the same room with an address on it, and a short month a larger picture", () => {
     const contact = { address: "12 Example Road, Example Town, Leicester LE5 0AA", phone: "0116 496 0000", email: "office@example.org" };
     for (const month of MONTHS) {
       for (const html of [sheet(month), sheet(month, table, contact)]) {
-        expect(height(html, "--row"), month).toBeGreaterThan(5.3);
-        expect(height(html, "height"), month).toBeGreaterThanOrEqual(62);
+        expect(height(html, "--row"), month).toBeGreaterThan(5.2);
+        expect(height(html, "height"), month).toBeGreaterThanOrEqual(60);
         expect(html).not.toMatch(/null|NaN|undefined|Infinity/);
       }
     }
@@ -99,9 +109,8 @@ describe("the sheet of a month", () => {
     expect(sheet("2027-01", table, { name: "A & B <i>", address: "<b>" })).toContain("A &amp; B &lt;i&gt;");
   });
 
-  test("has the paper’s size to itself, because the build puts site.css after its styles", () => {
-    const site = readFileSync("src/client/styles/site.css", "utf8");
-    expect(site).toContain("@media print");
-    expect(site).not.toMatch(/@page\s*\{/);
+  test("takes the paper’s margins away only when there is a sheet", () => {
+    expect(sheet("2027-01")).toMatch(/^<style>@page\{size:A4 portrait;margin:0\}<\/style>/);
+    expect(sheet("2028-06")).toBe("");
   });
 });

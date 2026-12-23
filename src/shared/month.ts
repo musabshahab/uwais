@@ -136,7 +136,7 @@ function row(table: Timetable, day: Day, today: number, shift: number, first: bo
 /** What the month's Maghrib has in common. Only said when it is true of every day shown. */
 export function maghribNote(days: Day[]): string {
   const waits = new Set(days.map((d) => (d.jamaat[MAGHRIB] ?? NaN) - d.begins[MAGHRIB]!)), [wait] = waits;
-  return waits.size === 1 && wait! > 0 ? `Maghrib Jama’ah is ${wait} minutes after Maghrib begins. ` : "";
+  return waits.size === 1 && wait! > 0 ? `Maghrib Jama’ah is ${wait} minute${wait === 1 ? "" : "s"} after Maghrib begins. ` : "";
 }
 
 /** Everything under the month's name. */
