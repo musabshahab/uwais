@@ -391,7 +391,9 @@ test("the month is light while the sun is up, and dark from Maghrib", async ({ p
   await openAt(page, "/timetable", "2027-01-15T08:18:30Z");
   const html = page.locator("html"), paper = (): Promise<string> => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   await expect(html).toHaveAttribute("data-look", "night");
-  const dark = await paper();
+  // The server goes by the real time. By day it sends a light page, which then takes a moment to turn dark.
+  const dark = "rgb(9, 15, 39)";
+  await expect.poll(paper).toBe(dark);
   await page.clock.fastForward(60_000);
   await expect(html).toHaveAttribute("data-look", "day");
   await expect.poll(paper).not.toBe(dark);
