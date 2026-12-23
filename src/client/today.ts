@@ -153,10 +153,11 @@ $("scrub").oninput = () => {
 
 /* Moving the sun by hand. Only the path and the sun on it can be taken hold of (#grab): all around them nothing happens,
    and the page scrolls. On the path itself a finger that goes up or down scrolls too, and only a sideways drag or a tap
-   moves the sun. */
+   moves the sun. A tap on the sun does nothing, unless the day is playing: then it stops there. */
 {
   const arc = $("arc");
   let held: { x: number; y: number; sun: boolean; place: number } | null = null, dragging = false, scrolled = -Infinity;
+  let before = { real: at.real, minutes: at.minutes };
   const hold = (what: typeof held): void => {
     held = what;
     dragging = false;
@@ -175,21 +176,32 @@ $("scrub").oninput = () => {
     if (!held || !e.isPrimary) return;
     if (!dragging) {
       const across = Math.abs(e.clientX - held.x), along = Math.abs(e.clientY - held.y), finger = e.pointerType !== "mouse";
-      if (Math.max(across, along) < (finger ? 8 : 3)) return;
-      if (finger && along >= across) return hold(null);
+      if (finger && along >= 8 && along >= across) return hold(null);
+      if (across < (finger ? 8 : 3)) return;
       dragging = true;
+      before = { real: at.real, minutes: at.minutes };
       stop();
+      // It may have moved on by itself since it was touched.
+      if (held.sun) held.place = scene.sunX;
     }
     goTo(scene.minutesAt(held.place + e.clientX - held.x));
   });
   arc.addEventListener("pointerup", (e) => {
-    if (held && e.isPrimary && !dragging && !held.sun) {
+    if (held && e.isPrimary && !dragging && (playing || !held.sun)) {
       stop();
-      goTo(scene.minutesAt(held.place));
+      goTo(held.sun ? at.minutes : scene.minutesAt(held.place));
     }
     hold(null);
   });
-  arc.addEventListener("pointercancel", () => hold(null));
+  // The browser found out that the finger is scrolling or zooming after all, so what it has moved goes back.
+  arc.addEventListener("pointercancel", () => {
+    if (dragging) {
+      Object.assign(at, before);
+      drawn.when = 0;
+      show();
+    }
+    hold(null);
+  });
   addEventListener("scroll", () => (scrolled = performance.now()), { passive: true });
 }
 

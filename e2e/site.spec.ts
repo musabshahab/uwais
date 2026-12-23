@@ -248,12 +248,14 @@ test("the mouse moves the sun only on its path", async ({ page }) => {
 test.describe("a finger", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  async function swipe(page: Page, from: { x: number; y: number }, dx: number, dy: number): Promise<void> {
+  /** `slip` is how far the finger goes sideways before it takes its direction. */
+  async function swipe(page: Page, from: { x: number; y: number }, dx: number, dy: number, slip = 0): Promise<void> {
     const devtools = await page.context().newCDPSession(page);
-    const send = (type: "touchStart" | "touchMove" | "touchEnd", part = 0): Promise<unknown> =>
-      devtools.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: from.x + dx * part, y: from.y + dy * part }] });
+    const send = (type: "touchStart" | "touchMove" | "touchEnd", x = 0, y = 0): Promise<unknown> =>
+      devtools.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: from.x + x, y: from.y + y }] });
     await send("touchStart");
-    for (let i = 1; i <= 10; i++) await send("touchMove", i / 10);
+    if (slip) await send("touchMove", slip, -3);
+    for (let i = 1; i <= 10; i++) await send("touchMove", slip + (dx * i) / 10, (dy * i) / 10);
     await send("touchEnd");
     await devtools.detach();
   }
@@ -278,15 +280,58 @@ test.describe("a finger", () => {
     }
   });
 
-  test("scrolls the page from the path and from the sun too", async ({ page }) => {
-    await openAt(page, "/", "2027-01-14T11:00:00Z");
-    for (const place of [await dot(page, 3), await sun(page)]) {
-      await swipe(page, place, 30, -300);
+  for (const [where, place] of [["the path", (page: Page) => dot(page, 4)], ["the sun", sun]] as const) {
+    test(`scrolls the page from ${where} too`, async ({ page }) => {
+      await openAt(page, "/", "2027-01-14T11:00:00Z");
+      await swipe(page, await place(page), 30, -300);
       await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
       await expect(page.locator("#now")).toBeHidden();
-      await page.evaluate(() => scrollTo(0, 0));
-      await page.clock.runFor(1000);
-    }
+    });
+
+    test(`scrolls the page from ${where} when it slips sideways first`, async ({ page }) => {
+      await openAt(page, "/", "2027-01-14T11:00:00Z");
+      await swipe(page, await place(page), 0, -300, -9);
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
+      await expect(page.locator("#now")).toBeHidden();
+      await expect(page.locator("#at")).toHaveText("11:00 am");
+    });
+  }
+
+  test("changes nothing when it stops a rolling page", async ({ page }) => {
+    await openAt(page, "/", "2027-01-14T11:00:00Z");
+    // The clock stands still, so the tap comes right after the last bit of rolling, however slow this computer is.
+    await page.clock.pauseAt("2027-01-14T11:05:00Z");
+    await page.evaluate(() => new Promise((done) => {
+      addEventListener("scroll", done, { once: true });
+      scrollTo(0, 20);
+    }));
+    const asr = await dot(page, 3);
+    await page.touchscreen.tap(asr.x, asr.y);
+    await expect(page.locator("#now")).toBeHidden();
+    await page.clock.runFor(300);
+    await page.touchscreen.tap(asr.x, asr.y);
+    await expect(page.locator("#now")).toBeVisible();
+  });
+
+  test("stops the sun while the day plays", async ({ page }) => {
+    await openAt(page, "/", "2027-01-14T11:00:00Z");
+    await page.locator("#play").tap();
+    // The whole day takes 36 seconds.
+    await page.clock.pauseAt("2027-01-14T11:00:20Z");
+    await expect(page.locator("#play")).toHaveText("Pause");
+    const at = await sun(page), time = await page.locator("#at").innerText();
+    await page.touchscreen.tap(at.x, at.y);
+    await expect(page.locator("#play")).toHaveText("Play the day");
+    await expect(page.locator("#at")).toHaveText(time);
+  });
+
+  test("reaches the sun behind the words beside the button", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await openAt(page, "/", "2027-06-18T11:00:00Z");
+    const at = await sun(page), words = (await page.locator("#drag").boundingBox())!;
+    expect(at.y).toBeLessThan(words.y + words.height + 10);
+    await swipe(page, { x: at.x, y: Math.min(at.y, words.y + words.height - 2) }, -60, 0);
+    await expect(page.locator("#now")).toBeVisible();
   });
 
   test("moves the sun on its path", async ({ page }) => {

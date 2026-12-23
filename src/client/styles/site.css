@@ -39,11 +39,13 @@ h1 { font-size: clamp(48px, min(7.6vw, 12.5svh), 116px); text-wrap: balance; }
 .go {
   position: absolute; right: var(--pad); top: 0; z-index: 3; display: flex; gap: 4px; color: #fff; background: #0a143cb8;
   border-radius: 26px; padding: 4px 4px 4px 18px; font-size: 17px; white-space: nowrap;
+  /* On a small screen the sun can stand behind the words, and has to be within reach there. */
+  pointer-events: none;
 }
 .go span { align-self: center; font-weight: 500; padding-right: 4px; }
 .go #drag[hidden] + button { margin-left: -14px; }
 .go button, .mnav button { min-height: 44px; padding: 0 18px; border-radius: 22px; font-weight: 600; font-size: 17px; color: #fff; }
-.go button { background: #ffffff26; }
+.go button { background: #ffffff26; pointer-events: auto; }
 .go button:hover { background: #ffffff40; }
 #at {
   position: absolute; z-index: 2; left: 0; top: 0; font-weight: 700; font-size: 19px; line-height: 1; white-space: nowrap;
