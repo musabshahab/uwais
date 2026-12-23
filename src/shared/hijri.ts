@@ -10,6 +10,8 @@ export interface Hijri {
   month: string;
   short: string;
   brief: string;
+  /** 1 is Muharram, 9 is Ramadan. */
+  number: number;
   year: number;
 }
 
@@ -21,5 +23,5 @@ export function hijri(ms: number, shift = 0): Hijri {
   const p: Record<string, number> = {};
   for (const part of format.formatToParts(new Date(ms + shift * DAY_MS))) p[part.type] = parseInt(part.value, 10);
   const m = p.month! - 1;
-  return { day: p.day!, month: LONG[m]!, short: SHORT[m]!, brief: BRIEF[m]!, year: p.year! };
+  return { day: p.day!, month: LONG[m]!, short: SHORT[m]!, brief: BRIEF[m]!, number: m + 1, year: p.year! };
 }

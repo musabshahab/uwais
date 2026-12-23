@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import { Timetable } from "../src/shared/day.ts";
 import { monthBody } from "../src/shared/month.ts";
+import { ramadanBody, ramadanOf } from "../src/shared/ramadan.ts";
 import { toMs, type DayTuple } from "../src/shared/times.ts";
 
 /* These read the timetable in the local database: run `npm run load -- seed/2026-12.csv seed/2027.csv` first.
@@ -9,11 +10,15 @@ import { toMs, type DayTuple } from "../src/shared/times.ts";
 /** The days of the seed files. */
 let timetable: DayTuple[] = [];
 
+/** With the times of Ramadan as the mosque has them: Fajr 20 and Maghrib 10 minutes after they begin. */
+const ramadanTimes = (days: DayTuple[]): DayTuple[] =>
+  days.map((day) => (day[0] >= "2027-02-08" && day[0] <= "2027-03-08" ? day.with(7, day[1] + 20).with(10, day[5] + 10) as DayTuple : day));
+
 /** Lets the server answer, with these changes to what it says. */
-async function answer(route: Route, changes: (times: { version: number; days?: DayTuple[] }) => object | Promise<object>, url?: string): Promise<void> {
+async function answer(route: Route, changes: (times: { version: number; days?: DayTuple[]; site?: object }) => object | Promise<object>, url?: string): Promise<void> {
   const times = await (await route.fetch(url ? { url } : {})).json();
-  // Only a full answer has days in it.
-  if (times.days) times.days = timetable;
+  // Only a full answer has days in it. The tests of the admin page run at the same time, and one moves Ramadan.
+  if (times.days) Object.assign(times, { days: timetable, site: { ...times.site, ramadan: "" } });
   await route.fulfill({ json: { ...times, ...(await changes(times)) } });
 }
 
@@ -24,9 +29,12 @@ test.beforeEach(async ({ page, request }) => {
   timetable = days.filter(([date]) => date >= "2026-12-22" && date <= "2027-12-31");
   expect(timetable, "days in the local database: see the top of this file").toHaveLength(375);
   await page.route(/\/api\/times/, (route) => answer(route, () => ({})));
-  await page.route(({ pathname }) => ["/", "/timetable", "/tv"].includes(pathname), async (route) => {
+  await page.route(({ pathname }) => ["/", "/timetable", "/ramadan", "/tv"].includes(pathname), async (route) => {
     const response = await route.fetch(), html = await response.text();
-    const body = html.replace(/(?<=<script type="application\/json" id="data">).*?(?=<\/script>)/s, (data) => JSON.stringify({ ...JSON.parse(data), days: timetable }).replace(/</g, "\\u003c"));
+    const body = html.replace(/(?<=<script type="application\/json" id="data">).*?(?=<\/script>)/s, (data) => {
+      const payload = JSON.parse(data);
+      return JSON.stringify({ ...payload, days: timetable, site: { ...payload.site, ramadan: "" } }).replace(/</g, "\\u003c");
+    });
     await route.fulfill({ response, body });
   });
 });
@@ -47,7 +55,10 @@ async function openAt(page: Page, path: string, time: string, serverTime = time)
 const words = (page: Page): Promise<string> => page.locator("h1").innerText().then((t) => t.replace(/\s+/g, " "));
 
 const middle = async (what: Locator): Promise<[number, number]> => {
-  const { x, y, width, height } = (await what.boundingBox())!;
+  let box = await what.boundingBox();
+  // The page can be drawing its path again at that moment. The old one has no place any more, and the new one has.
+  await expect.poll(async () => (box ??= await what.boundingBox())).not.toBeNull();
+  const { x, y, width, height } = box!;
   return [x + width / 2, y + height / 2];
 };
 /** How many pixels apart the middles of two things are. */
@@ -238,7 +249,7 @@ test("an open page shows a new announcement and a changed jamaat", async ({ page
 });
 
 test("every page but the TV has the name at the top, and only Today has the logo, small beside it", async ({ page }) => {
-  for (const path of ["/timetable", "/no-such-page", "/tv", "/admin", "/"]) {
+  for (const path of ["/timetable", "/ramadan", "/no-such-page", "/tv", "/admin", "/"]) {
     await page.goto(path);
     await expect(page.locator(".name")).toHaveText(path === "/tv" ? [] : [path === "/admin" ? "UWAIS Foundation office" : "UWAIS Foundation"]);
     await expect(page.locator('img[src="/logo.svg"]:visible')).toHaveCount(path === "/" ? 1 : 0);
@@ -252,7 +263,7 @@ test("every page but the TV has the name at the top, and only Today has the logo
 });
 
 test("the picture of a shared link is there, and WhatsApp takes it", async ({ request }) => {
-  for (const path of ["/", "/timetable", "/tv"]) {
+  for (const path of ["/", "/timetable", "/ramadan", "/tv"]) {
     const html = await (await request.get(path)).text();
     const picture = await request.get(/<meta property="og:image" content="(.*?)">/.exec(html)![1]!), file = await picture.body();
     expect(picture.headers()["content-type"]).toBe("image/png");
@@ -263,7 +274,7 @@ test("the picture of a shared link is there, and WhatsApp takes it", async ({ re
 });
 
 test("no two things on a page have the same name", async ({ page }) => {
-  for (const path of ["/", "/timetable", "/tv", "/admin"]) {
+  for (const path of ["/", "/timetable", "/ramadan", "/tv", "/admin"]) {
     await page.goto(path);
     await page.waitForTimeout(500);
     const twice = await page.evaluate(() => [...document.querySelectorAll("[id]")].map((e) => e.id).filter((id, i, all) => all.indexOf(id) !== i));
@@ -522,7 +533,8 @@ test("a month can be picked from the row of months", async ({ page }) => {
   // What a phone's Share button sends has to keep up with the month.
   const address = page.locator("link[rel=canonical]");
   await expect(address).toHaveAttribute("href", /\/timetable$/);
-  await expect(months.locator("a")).toHaveCount(13);
+  // Every month, and Ramadan.
+  await expect(months.locator("a")).toHaveCount(14);
   await months.getByRole("link", { name: "Oct" }).click();
   await expect(title).toHaveText("October 2027");
   await expect(page).toHaveURL(/month=2027-10$/);
@@ -542,6 +554,119 @@ test("a month can be picked from the row of months", async ({ page }) => {
   await expect(title).toHaveText("January 2027");
   await expect(page).toHaveURL(/\/timetable$/);
   await expect(page.locator("#today-row")).toBeInViewport({ ratio: 1 });
+});
+
+test("Ramadan has a calendar of its own among the months", async ({ page }) => {
+  timetable = ramadanTimes(timetable);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await openAt(page, "/timetable", "2027-01-15T11:00:00Z");
+  const title = page.getByRole("heading", { level: 1 }), months = page.locator("#months"), picked = months.locator("[aria-current]");
+  await months.getByRole("link", { name: "Ramadan" }).click();
+  await expect(page).toHaveURL(/\/ramadan$/);
+  await expect(title).toHaveText("Ramadan 1448");
+  await expect(page.locator("#msub")).toHaveText("8 February to 8 March 2027, depending on the moon");
+  await expect(picked).toHaveText("Ramadan");
+  await expect(picked).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".day-row")).toHaveCount(30);
+  await expect(page.locator(".fasting")).toHaveText(/^First fast, Monday 8 FebruarySuhoor ends6:06amIftar4:59pm$/);
+  // It has no row for today yet.
+  await expect(page.getByRole("button", { name: "Go to today" })).toBeHidden();
+  await months.getByRole("link", { name: "Mar" }).click();
+  await expect(title).toHaveText("March 2027");
+  await page.goBack();
+  await expect(title).toHaveText("Ramadan 1448");
+  await page.getByRole("link", { name: /^13/ }).click();
+  await expect(page.locator("#greg")).toHaveText("Saturday 20 February");
+});
+
+test("a day of Ramadan opens from its date, on a phone and on a computer", async ({ page }) => {
+  await openAt(page, "/ramadan", "2027-02-19T12:00:00Z");
+  for (const [width, what] of [[1280, ".hj"], [1280, ".d b"], [390, ".d small"]] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    const row = page.locator(".day-row").nth(14);
+    await expect(row.getByRole("link")).toHaveAccessibleName(/^15 Mon 22 Feb$/);
+    // Where a pointer lands, whichever element is on top there.
+    await row.locator(what).scrollIntoViewIfNeeded();
+    const [x, y] = await middle(row.locator(what));
+    await page.mouse.click(x, y);
+    await expect(page, `${what} at ${width} px`).toHaveURL(/\/\?date=2027-02-22$/);
+    await page.goBack();
+    await expect(page.locator(".day-row")).toHaveCount(30);
+  }
+  // On phones the row of today has only its number and this word.
+  await expect(page.locator("#today-row small").first()).toHaveText("Today");
+  await expect(page.locator("#today-row small").first()).toBeVisible();
+  // On a computer a day that is over is paler, with its date.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const colors = (which: string) => page.locator(which).first().evaluate((row) => [...row.querySelectorAll(".d b, .hj")].map((e) => getComputedStyle(e).color));
+  await expect.poll(async () => new Set(await colors(".day-row.past")).size).toBe(1);
+  expect(await colors(".day-row.past")).not.toEqual(await colors("#today-row ~ .day-row"));
+});
+
+test.describe("on a phone", () => {
+  // Only there does a browser enlarge text without the rest of the page.
+  test.use({ isMobile: true });
+
+  test("the times of a fast stay inside their dark lanes, however large the text is", async ({ page }) => {
+    await openAt(page, "/ramadan", "2027-02-10T12:00:00Z");
+    const about = page.locator(".fasting p"), usual = (await about.boundingBox())!.height;
+    for (const [width, text] of [[390, "100%"], [390, "200%"], [320, "150%"], [260, "100%"]] as const) {
+      await page.setViewportSize({ width, height: 800 });
+      const outside = await page.evaluate((text) => {
+        document.documentElement.style.setProperty("-webkit-text-size-adjust", text);
+        const range = document.createRange();
+        return [...document.querySelectorAll(".mt .fa")].flatMap((cell) => {
+          const lane = cell.querySelector(".fast")!.getBoundingClientRect();
+          return [...cell.querySelectorAll(".be, .ja > i:not(.vh)")].filter((time) => {
+            range.selectNodeContents(time.lastChild!);
+            const { left, right } = range.getBoundingClientRect();
+            return left < lane.left || right > lane.right;
+          }).map((time) => time.textContent);
+        });
+      }, text);
+      expect(outside, `text at ${text} on ${width} px`).toEqual([]);
+      if (text === "200%") expect((await about.boundingBox())!.height).toBeGreaterThan(1.5 * usual);
+    }
+  });
+});
+
+test("Ramadan shows the fast that is on, and from Isha the next one", async ({ page }) => {
+  timetable = ramadanTimes(timetable);
+  await page.setViewportSize({ width: 390, height: 800 });
+  // Isha begins at 6:49 pm.
+  await openAt(page, "/ramadan", "2027-02-19T18:48:30Z");
+  const fast = page.locator(".fasting p"), row = page.locator("#today-row"), on = page.locator(".moons .gone");
+  await expect(fast).toHaveText("Today, 12 Ramadan");
+  await expect(on).toHaveCount(11);
+  await page.clock.fastForward(40_000);
+  await expect(fast).toHaveText("Tomorrow, 13 Ramadan");
+  await expect(on).toHaveCount(12);
+  await expect(row).toContainText("Fri 19 Feb");
+  await page.clock.fastForward("06:00:00");
+  await expect(fast).toHaveText("Today, 13 Ramadan");
+  await expect(row).toContainText("Sat 20 Feb");
+  await expect(row).not.toBeInViewport();
+  await page.getByRole("button", { name: "Go to today" }).click();
+  await expect(row).toBeInViewport({ ratio: 1 });
+});
+
+// The line above the times is at its longest before Ramadan, and on the evening before and the day of the 30th.
+for (const time of ["2026-12-23T12:00:00Z", "2027-02-28T12:00:00Z", "2027-03-08T20:00:00Z", "2027-03-09T12:00:00Z"]) test(`nothing touches the times above the masjid in Ramadan, however wide the page is, on ${time.slice(0, 10)}`, async ({ page }) => {
+  await openAt(page, "/ramadan", time);
+  for (const width of [320, 360, 390, 430, 480, 600, 768, 960, 961, 1024, 1280, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 900 });
+    const touching = await page.evaluate(() => {
+      const range = document.createRange(), over = (a: DOMRect, b: DOMRect): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const words = [...document.querySelectorAll(".fasting p, .fasting dt, .fasting dd")].map((e) => (range.selectNodeContents(e), { text: e.textContent!, box: range.getBoundingClientRect() }));
+      const moons = [...document.querySelectorAll(".moons circle")].map((e) => e.getBoundingClientRect());
+      // The minaret is the highest of the town, and hardly wider than a digit, so nothing may reach down to it.
+      const town = document.querySelector("#town")!, { height } = town.getBoundingClientRect(), bottom = town.getBoundingClientRect().bottom, scale = Math.max(town.clientWidth / 2200, height / 140);
+      const top = bottom - 148 * scale;
+      return [...words.filter(({ box }) => moons.some((moon) => over(box, moon))).map(({ text }) => `${text} is on a moon`),
+        ...words.filter(({ box }) => box.bottom - box.height * 0.12 > top).map(({ text }) => `${text} is on the masjid`)];
+    });
+    expect.soft(touching, `${width} px`).toEqual([]);
+  }
 });
 
 test("the month is light while the sun is up, and dark from Maghrib", async ({ page }) => {
@@ -652,13 +777,39 @@ async function everyMonth(page: Page, site: object, visit: (month: string) => Pr
     }) });
   });
   await openAt(page, "/timetable", "2027-01-15T20:00:00Z");
-  const months = await page.locator("#months a").evaluateAll((links) => links.map((a) => (a as HTMLElement).dataset.month!));
+  const months = await page.locator("#months [data-month]").evaluateAll((links) => links.map((a) => (a as HTMLElement).dataset.month!));
   expect(months).toHaveLength(13);
   for (const month of months) {
     await page.locator(`#months [data-month="${month}"]`).click();
     await expect(page.locator(`#months [data-month="${month}"]`)).toHaveAttribute("aria-current", "true");
     await visit(month);
   }
+}
+
+/** The words of the sheet that touch each other or stand at its edge, while the page is as it is printed. */
+const crowded = (page: Page): Promise<{ words: number; wrong: string[] }> => page.evaluate(() => {
+  const mm = 96 / 25.4, sheet = document.querySelector(".sheet")!, { left: x, top: y, width } = sheet.getBoundingClientRect(), parts = [];
+  const walk = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT), range = document.createRange();
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    if (!node.textContent!.trim()) continue;
+    range.selectNodeContents(node);
+    const line = parseFloat(getComputedStyle(node.parentElement!).fontSize) * (node.parentElement instanceof SVGElement ? mm : 1);
+    for (const r of range.getClientRects()) {
+      // The box of a line is taller than its letters.
+      const spare = Math.max(0, (r.height - line * 0.72) / 2);
+      parts.push({ text: node.textContent!.trim(), left: r.left - x, right: r.right - x, top: r.top - y + spare, bottom: r.bottom - y - spare });
+    }
+  }
+  const outside = parts.filter((a) => a.left < 9 * mm || a.right > width - 9 * mm || a.top < 9 * mm || a.bottom > (297 - 13) * mm).map((a) => `${a.text} is at the edge`);
+  const touching = parts.flatMap((a, n) => parts.slice(n + 1).filter((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom).map((b) => `${a.text} touches ${b.text}`));
+  return { words: parts.length, wrong: [...outside, ...touching] };
+});
+
+/** How many pages the printer would use, and the size of the first in points. */
+async function printed(page: Page): Promise<{ pages: number; size: number[] }> {
+  const pdf = (await page.pdf({ preferCSSPageSize: true, printBackground: true })).toString("latin1");
+  const [, , w, h] = pdf.match(/\/MediaBox\s*\[([^\]]*)\]/)![1]!.trim().split(/\s+/).map(Number);
+  return { pages: pdf.match(/\/Type\s*\/Page\b/g)!.length, size: [Math.round(w!), Math.round(h!)] };
 }
 
 for (const [name, change, site] of [
@@ -682,10 +833,7 @@ for (const [name, change, site] of [
   test(`every month prints as one sheet of A4, ${name}`, async ({ page }) => {
     timetable = change(timetable);
     await everyMonth(page, site, async (month) => {
-      const pdf = (await page.pdf({ preferCSSPageSize: true, printBackground: true })).toString("latin1");
-      expect(pdf.match(/\/Type\s*\/Page\b/g), month).toHaveLength(1);
-      const [, , w, h] = pdf.match(/\/MediaBox\s*\[([^\]]*)\]/)![1]!.trim().split(/\s+/).map(Number);
-      expect([Math.round(w!), Math.round(h!)], month).toEqual([595, 842]);
+      expect(await printed(page), month).toEqual({ pages: 1, size: [595, 842] });
     });
   });
 
@@ -693,23 +841,7 @@ for (const [name, change, site] of [
     timetable = change(timetable);
     await everyMonth(page, site, async (month) => {
       await page.emulateMedia({ media: "print" });
-      const wrong = await page.evaluate(() => {
-        const mm = 96 / 25.4, sheet = document.querySelector(".sheet")!, { left: x, top: y, width } = sheet.getBoundingClientRect(), parts = [];
-        const walk = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT), range = document.createRange();
-        for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-          if (!node.textContent!.trim()) continue;
-          range.selectNodeContents(node);
-          const line = parseFloat(getComputedStyle(node.parentElement!).fontSize) * (node.parentElement instanceof SVGElement ? mm : 1);
-          for (const r of range.getClientRects()) {
-            // The box of a line is taller than its letters.
-            const spare = Math.max(0, (r.height - line * 0.72) / 2);
-            parts.push({ text: node.textContent!.trim(), left: r.left - x, right: r.right - x, top: r.top - y + spare, bottom: r.bottom - y - spare });
-          }
-        }
-        const outside = parts.filter((a) => a.left < 9 * mm || a.right > width - 9 * mm || a.top < 9 * mm || a.bottom > (297 - 13) * mm).map((a) => `${a.text} is at the edge`);
-        const touching = parts.flatMap((a, n) => parts.slice(n + 1).filter((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom).map((b) => `${a.text} touches ${b.text}`));
-        return { words: parts.length, wrong: [...outside, ...touching] };
-      });
+      const wrong = await crowded(page);
       expect(wrong.words, month).toBeGreaterThan(100);
       expect.soft(wrong.wrong, month).toEqual([]);
       await page.emulateMedia({ media: null });
@@ -782,6 +914,64 @@ test("without a script, the month page is printed inside the paper’s margins, 
   await context.close();
 });
 
+for (const [name, site] of [
+  ["as it is", {}],
+  ["with the mosque’s address", CONTACT],
+  ["with a long name and a long address", { ...CONTACT, name: "MUHAMMADI COMMUNITY FOUNDATION", address: LONG }],
+] as const) {
+  test(`Ramadan prints as one sheet of A4, ${name}`, async ({ page }) => {
+    timetable = ramadanTimes(timetable);
+    await page.route("**/ramadan", async (route) => {
+      const response = await route.fetch(), html = await response.text();
+      await route.fulfill({ response, body: html.replace(/(?<=<script type="application\/json" id="data">).*?(?=<\/script>)/s, (data) => {
+        const payload = JSON.parse(data);
+        return JSON.stringify({ ...payload, days: timetable, site: { ...payload.site, ramadan: "", ...site } }).replace(/</g, "\\u003c");
+      }) });
+    });
+    await page.setViewportSize({ width: 390, height: 800 });
+    await openAt(page, "/ramadan", "2027-01-15T20:00:00Z");
+    expect(await printed(page)).toEqual({ pages: 1, size: [595, 842] });
+    await page.emulateMedia({ media: "print" });
+    for (const web of ["main", "footer"]) await expect(page.locator(web)).toBeHidden();
+    await expect(page.locator(".p-month")).toHaveText("Ramadan 1448");
+    const { words, wrong } = await crowded(page);
+    expect(words).toBeGreaterThan(300);
+    expect(wrong).toEqual([]);
+    // Nor do words stand on the moons, or outside the lane of their time.
+    const { over, open } = await page.evaluate(() => {
+      const box = (e: Element | Range): DOMRect => e.getBoundingClientRect(), range = document.createRange();
+      const words = [...document.querySelectorAll(".p-month, .p-hijri, .p-name")].map((e) => (range.selectNodeContents(e), { text: e.textContent!, ...box(range).toJSON() as DOMRect }));
+      const moons = [...document.querySelectorAll(".p-moons circle")].map(box);
+      const rows = [...document.querySelectorAll(".sheet tbody tr:not(.p-eid)")].map((row) => [...row.querySelectorAll(".p-fast .p-l:first-child")].map(box));
+      return {
+        over: words.filter((a) => moons.some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)).map(({ text }) => text),
+        open: rows.slice(1).flatMap((row, n) => row.map((lane, i) => lane.top - rows[n]![i]!.bottom)).filter((gap) => gap > 0),
+      };
+    });
+    expect(over).toEqual([]);
+    expect(open).toEqual([]);
+  });
+}
+
+test("without a script, Ramadan is printed on one page too, light even at night", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false }), page = await context.newPage();
+  const table = new Timetable({ days: ramadanTimes(timetable) }), before = toMs("2027-01-15");
+  await page.route("**/ramadan", async (route) => {
+    const response = await route.fetch(), html = (await response.text()).replace(/data-look="\w+"/, 'data-look="night"');
+    const contact = `<p class="contact"><span>${CONTACT.address}</span><a href="tel:0">${CONTACT.phone}</a><a href="mailto:0">${CONTACT.email}</a></p>`;
+    const body = html.replace(/(?<=<footer>.*?<\/b>)/s, contact).replace(/(?<=<div class="mbody" id="mbody">).*?(?=<\/div>\s*<\/main>)/s, () => ramadanBody(table, ramadanOf(table, before, ""), before));
+    await route.fulfill({ response, body });
+  });
+  await page.goto("http://127.0.0.1:8787/ramadan");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("#mt .day-row")).toHaveCount(30);
+  for (const hidden of ["#paper", ".moons", ".fasting", ".mnav"]) await expect(page.locator(hidden)).toBeHidden();
+  await expect(page.locator(".eid")).toBeVisible();
+  await expect(page.locator(".lane.fast").first()).toHaveCSS("background-color", "rgb(25, 57, 111)");
+  expect((await printed(page)).pages).toBe(1);
+  await context.close();
+});
+
 test("the home page prints black on white, with the name of the mosque", async ({ page }) => {
   // The land is dark at night, and must not be printed under black text.
   await openAt(page, "/", "2027-01-15T20:00:00Z");
@@ -795,12 +985,13 @@ test("the home page prints black on white, with the name of the mosque", async (
   for (const name of [".name", "footer b"]) expect(Math.abs((await left(name)) - (await left("h1"))), name).toBeLessThan(2);
 });
 
-test("no two times of the month touch each other, however wide the page is", async ({ page }) => {
-  await openAt(page, "/timetable?month=2027-10", "2027-10-31T11:00:00Z");
+for (const [name, path, time] of [["the month", "/timetable?month=2027-10", "2027-10-31T11:00:00Z"], ["Ramadan", "/ramadan", "2027-02-10T12:00:00Z"]] as const) test(`no two times of ${name} touch each other, however wide the page is`, async ({ page }) => {
+  timetable = ramadanTimes(timetable);
+  await openAt(page, path, time);
   for (const width of [320, 390, 480, 600, 768, 874, 960, 961, 1024, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     const touching = await page.evaluate(() => [...document.querySelectorAll(".mt tr")].flatMap((row) => {
-      const parts = [...row.querySelectorAll(".wd, .d b, .d small, .hj, .be, .ja > i:not(.vh), thead small > *")].filter((e) => e.getClientRects().length).map((e) => {
+      const parts = [...row.querySelectorAll(".wd, .d b, .d > i, .d small, .hj, .be, .ja > i:not(.vh), thead em, thead small > *")].filter((e) => e.getClientRects().length && e.getBoundingClientRect().width > 1).map((e) => {
         const range = document.createRange();
         // What is said to screen readers only comes first.
         range.selectNodeContents(e.lastChild!);
@@ -817,7 +1008,7 @@ test("no two times of the month touch each other, however wide the page is", asy
 for (const width of [320, 390, 768, 1024, 1280, 1920]) {
   test(`nothing runs off the side at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    for (const path of ["/", "/timetable", "/tv", "/nothing-here"]) {
+    for (const path of ["/", "/timetable", "/ramadan", "/tv", "/nothing-here"]) {
       await page.goto(path);
       const over = await page.evaluate(() => {
         const wide = document.documentElement.clientWidth;

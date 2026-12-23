@@ -601,6 +601,38 @@ test("changes the mosque details and puts them back", async ({ page }) => {
   }
 });
 
+test("the office chooses the first day of Ramadan, and the Ramadan calendar starts on it", async ({ page, request, baseURL }) => {
+  const days = page.getByRole("group", { name: /^On which day does Ramadan \d+ start\?$/ }).getByRole("radio");
+  const set = (ramadan: string) => request.put("/admin/api/site", { headers: { origin: baseURL! }, data: { ramadan } });
+  const { site } = (await (await request.get("/admin/api/state")).json()) as { site: { ramadan: string } };
+  // The form asks about the Ramadan that is on or comes next, on any date on which this test runs.
+  await page.clock.setFixedTime("2027-01-15T12:00:00Z");
+  try {
+    await set("");
+    await open(page, "#details");
+    await expect(days).toHaveCount(3);
+    for (const [n, says] of [[2, "one day later"], [0, "one day earlier"], [1, "as calculated"]] as const) {
+      await days.nth(n).check();
+      const sent = page.waitForRequest("**/admin/api/site");
+      await page.getByRole("button", { name: "Save the details" }).click();
+      const { ramadan, ...others } = (await sent).postDataJSON() as { ramadan: string };
+      expect(others).toEqual({});
+      expect(ramadan, says).toMatch(n === 1 ? /^$/ : /^\d{4}-\d\d-\d\d$/);
+      await expect(page.locator("#details-note")).toContainText("Saved.");
+      await page.reload();
+      await expect(days.nth(n)).toBeChecked();
+      // "Monday 8 February", on the first row of the calendar as "Mon 8 Feb".
+      const label = await days.nth(n).locator("xpath=..").innerText(), [, weekday, day, month] = /^\s*(\w{3})\w* (\d+) (\w{3})/.exec(label)!;
+      expect(label).toContain(says);
+      const calendar = await (await request.get("/ramadan")).text();
+      // The server goes by the real date, and has another Ramadan or none from May 2027.
+      if (calendar.includes('<h1 id="mname">Ramadan 1448<')) expect(/<td class="hj">(.*?)<\/td>/.exec(calendar)![1]).toContain(`${weekday} ${day} ${month}`);
+    }
+  } finally {
+    await set(site.ramadan);
+  }
+});
+
 test("saving one detail leaves the others as someone else has just saved them", async ({ page, request, baseURL }) => {
   const headers = { origin: baseURL! }, { site } = (await (await request.get("/admin/api/state")).json()) as { site: { phone: string; address: string } };
   const elsewhere = (phone: string) => request.put("/admin/api/site", { headers, data: { phone } });
