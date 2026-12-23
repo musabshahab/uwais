@@ -37,6 +37,8 @@ h1 { font-size: clamp(48px, min(7.6vw, 12.5svh), 116px); text-wrap: balance; }
   pointer-events: none; color: #fff; padding: 7px 12px; border-radius: 16px; background: #0a143cb8; font-variant-numeric: tabular-nums;
 }
 #at:empty { display: none; }
+/* On small phones the way back to today stands in front of the sun's part of the sky. */
+.arc { pointer-events: none; }
 
 /* A few stars that glow and fade. What passes through the sky is drawn on #alive: see alive.ts. */
 #twinkle { position: absolute; inset: 0; opacity: var(--night); transition: opacity .4s; }
