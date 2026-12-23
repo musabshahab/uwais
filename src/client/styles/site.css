@@ -284,7 +284,7 @@ details.mnew > span { display: inline-block; margin: 10px 18px 0 0; }
   .step button::before { content: attr(data-s); font-size: 26px; line-height: 1; }
   .times { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   /* In line with the words over the sky, and narrow enough to fit inside the mark when that is on Fajr. */
-  .times [role=rowheader] { grid-column: 1 / -1; padding: 8px 0 0 calc(var(--pad) - 12px); font-size: clamp(13px, 4.1vw, 16px); line-height: 1.2; }
+  .times [role=rowheader] { grid-column: 1 / -1; padding: 8px 0 0 calc(var(--pad) - 12px); font-size: clamp(13px, 4vw, 16px); line-height: 1.2; }
   /* Still there for screen readers, so that each row has as many cells as the next. */
   .times [role=rowheader].e { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
   .times .hd span { font-size: clamp(15px, 2.6vw, 20px); }
