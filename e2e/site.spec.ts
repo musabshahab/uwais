@@ -280,6 +280,12 @@ test("a month can be picked from the row of months", async ({ page }) => {
   await expect(picked).toHaveText("Oct");
   await expect(picked).toBeFocused();
   await expect(picked).toBeInViewport({ ratio: 1 });
+  // Pressed again it is no new step, so that Back always leaves the month.
+  await picked.click();
+  await page.goBack();
+  await expect(title).toHaveText("January 2027");
+  await page.goForward();
+  await expect(title).toHaveText("October 2027");
   await page.getByRole("button", { name: "Go to today" }).click();
   await expect(title).toHaveText("January 2027");
   await expect(page).toHaveURL(/\/timetable$/);
@@ -316,19 +322,59 @@ test("the month lists its new times, folded on a phone when there are many", asy
   await expect(folded.locator(".pill").last()).toBeVisible();
 });
 
-test("every month prints on one sheet of A4, light even at night", async ({ page }) => {
-  // The month as a phone shows it must not be what is printed.
-  await page.setViewportSize({ width: 390, height: 800 });
-  await openAt(page, "/timetable", "2027-01-15T20:00:00Z");
-  for (const month of await page.locator("#months a").evaluateAll((links) => links.map((a) => (a as HTMLElement).dataset.month!))) {
-    await page.locator(`#months [data-month="${month}"]`).click();
-    await expect(page.locator(`#months [data-month="${month}"]`)).toHaveAttribute("aria-current", "true");
-    const pdf = (await page.pdf({ preferCSSPageSize: true, printBackground: true })).toString("latin1");
-    expect(pdf.match(/\/Type\s*\/Page\b/g), month).toHaveLength(1);
-  }
+for (const [name, change] of [
+  ["with the times as they are", (days: DayTuple[]) => days],
+  // The eighth value of a day is the Fajr Jama’ah.
+  ["with a Fajr Jama’ah that moves every day", (days: DayTuple[]) => days.map((day, n) => day.with(7, (day[7] as number) - (n % 2) * 5) as DayTuple)],
+  ["with a Fajr Jama’ah that moves every third day", (days: DayTuple[]) => days.map((day, n) => day.with(7, (day[7] as number) - (Math.floor(n / 3) % 2) * 5) as DayTuple)],
+] as const) {
+  test(`every month prints on one sheet of A4, light even at night, ${name}`, async ({ page }) => {
+    // The month as a phone shows it must not be what is printed.
+    await page.setViewportSize({ width: 390, height: 800 });
+    timetable = change(timetable);
+    await openAt(page, "/timetable", "2027-01-15T20:00:00Z");
+    // The office can add these on the admin page.
+    await page.locator("footer > div").first().evaluate((e) => {
+      e.innerHTML = '<b>UWAIS Foundation</b><p class="contact"><span>12 Example Road, Leicester LE5 0AA</span><a href="tel:01164960000">0116 496 0000</a><a href="mailto:office@example.org">office@example.org</a></p>';
+    });
+    for (const month of await page.locator("#months a").evaluateAll((links) => links.map((a) => (a as HTMLElement).dataset.month!))) {
+      await page.locator(`#months [data-month="${month}"]`).click();
+      await expect(page.locator(`#months [data-month="${month}"]`)).toHaveAttribute("aria-current", "true");
+      const pdf = (await page.pdf({ preferCSSPageSize: true, printBackground: true })).toString("latin1");
+      expect(pdf.match(/\/Type\s*\/Page\b/g), month).toHaveLength(1);
+    }
+    await page.emulateMedia({ media: "print" });
+    await expect(page.locator(".mt thead small").first()).toBeVisible();
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(255, 255, 255)");
+  });
+}
+
+test("only the month prints its backgrounds", async ({ page }) => {
+  // Text is black on paper, and the land of the home page is dark at night.
   await page.emulateMedia({ media: "print" });
-  await expect(page.locator(".mt thead small").first()).toBeVisible();
-  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(255, 255, 255)");
+  for (const [path, value] of [["/", "economy"], ["/timetable", "exact"]] as const) {
+    await page.goto(path);
+    await expect(page.locator(".times, .mt").first()).toHaveCSS("print-color-adjust", value);
+  }
+});
+
+test("no two times of the month touch each other, however wide the page is", async ({ page }) => {
+  await openAt(page, "/timetable?month=2027-10", "2027-10-31T11:00:00Z");
+  for (const width of [320, 390, 480, 600, 768, 874, 960, 961, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const touching = await page.evaluate(() => [...document.querySelectorAll(".mt tr")].flatMap((row) => {
+      const parts = [...row.querySelectorAll(".wd, .d b, .d small, .hj, .be, .ja > i:not(.vh), thead small > *")].filter((e) => e.getClientRects().length).map((e) => {
+        const range = document.createRange();
+        // What is said to screen readers only comes first.
+        range.selectNodeContents(e.lastChild!);
+        // A gold patch reaches further than its text.
+        const { left, right, top, bottom } = (e.closest(".new") ? e : range).getBoundingClientRect();
+        return { text: e.textContent, left, right, top, bottom };
+      });
+      return parts.flatMap((a, n) => parts.slice(n + 1).filter((b) => a.left < b.right + 1 && b.left < a.right + 1 && a.top < b.bottom - 4 && b.top < a.bottom - 4).map((b) => `${a.text} and ${b.text}`));
+    }));
+    expect(touching, `${width} px`).toEqual([]);
+  }
 });
 
 for (const width of [320, 390, 768, 1024, 1280, 1920]) {

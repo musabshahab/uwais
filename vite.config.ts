@@ -15,7 +15,8 @@ export default defineConfig(({ mode, command }) => ({
       build: {
         // TVs run old browsers: Chromium 68 is a 2020 LG set, 69 a 2020 Samsung.
         target: ["chrome68", "safari14"],
-        cssTarget: ["chrome68", "safari14"],
+        // Safari on iPhones still needs prefixes that Safari on a Mac doesn’t.
+        cssTarget: ["chrome68", "safari14", "ios14"],
         rolldownOptions: { input: ["index.html", "timetable.html", "tv.html", "admin.html", "404.html"] },
       },
     },

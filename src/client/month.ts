@@ -28,9 +28,11 @@ function show(): void {
   if (on) months.scrollLeft = on.offsetLeft - (months.clientWidth - on.offsetWidth) / 2;
 }
 
-function turn(to: number): void {
-  month = pickMonth(live.table, monthKey(to), today);
-  history.pushState(null, "", month === monthOf(today) ? "/timetable" : `/timetable?month=${monthKey(month)}`);
+function turn(ms: number): void {
+  month = pickMonth(live.table, monthKey(ms), today);
+  const to = month === monthOf(today) ? "/timetable" : `/timetable?month=${monthKey(month)}`;
+  // Like a link to the open page, the month that is already open is no new step back.
+  if (to !== location.pathname + location.search) history.pushState(null, "", to);
   show();
 }
 

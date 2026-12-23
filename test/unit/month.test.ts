@@ -39,16 +39,35 @@ describe("new Jama’ah times", () => {
     expect(all.filter((t) => t.includes("Maghrib"))).toEqual([]);
   });
 
+  test("compare Jumu’ah with the last Jumu’ah, so that it is announced after the clocks change", () => {
+    expect(fresh("2027-04")[0]).toBe("02 Fajr 5:30");
+    expect(fresh("2027-04")).toContain("02 Jumu’ah 1:30");
+    expect(fresh("2027-10").filter((t) => /Dhuhr|Jumu/.test(t))).toEqual(["31 Dhuhr 12:45"]);
+    expect(fresh("2027-11").filter((t) => /Dhuhr|Jumu/.test(t))).toEqual(["05 Jumu’ah 12:45"]);
+  });
+
   test("don’t include a Jumu’ah with its own time every week, or the day after it", () => {
     const own = (from: string): DayRow[] => rows.map((r) => (isFriday(toMs(r.date)) ? { ...r, jumuah: r.date < from ? 13 * 60 : 13 * 60 + 15 } : r));
     expect(fresh("2027-01", timetable(own("2028-01-01")))).toEqual(fresh("2027-01"));
     expect(fresh("2027-01", timetable(own("2027-01-15")))).toEqual(["15 Jumu’ah 1:15", ...fresh("2027-01")]);
+    // Nor where the timetable starts, or after a Friday without a Jumu’ah time.
+    expect(fresh("2026-12", timetable(own("2028-01-01")))).toEqual([]);
+    const without = own("2028-01-01").map((r) => (r.date === "2027-01-15" ? { ...r, jumuah: null } : r));
+    expect(fresh("2027-01", timetable(without))).toEqual(fresh("2027-01"));
+    expect(fresh("2027-01", timetable(own("2028-01-01").filter((r) => r.date >= "2027-01-01")))).toEqual(fresh("2027-01"));
   });
 
-  test("are not guessed from days that are missing", () => {
+  test("name Dhuhr and Jumu’ah each on the day it moves", () => {
+    const later = rows.map((r) => (r.date >= "2027-02-12" && r.date < "2027-03-01" ? { ...r, dhuhr_jamaat: 13 * 60, jumuah: isFriday(toMs(r.date)) ? 13 * 60 + 30 : null } : r));
+    expect(fresh("2027-02", timetable(later)).filter((t) => /Dhuhr|Jumu/.test(t))).toEqual(["12 Jumu’ah 1:30", "13 Dhuhr 1:00"]);
+  });
+
+  test("are found after days that are missing or empty", () => {
     expect(fresh("2026-12")).toEqual([]);
-    expect(fresh("2027-01", timetable(rows.filter((r) => r.date !== "2027-01-14")))).toEqual(["22 Fajr 6:45", "29 Asr 3:15"]);
-    expect(fresh("2027-01", timetable(changed("2027-01-15", { asr_jamaat: null })))).toEqual(["22 Fajr 6:45", "29 Asr 3:15"]);
+    expect(fresh("2027-01", timetable(rows.filter((r) => r.date !== "2027-01-14")))).toEqual(fresh("2027-01"));
+    expect(fresh("2027-01", timetable(changed("2027-01-15", { asr_jamaat: null })))).toEqual(["16 Asr 2:45", "22 Fajr 6:45", "29 Asr 3:15"]);
+    // But not after so long that nobody would call it new.
+    expect(fresh("2027-01", timetable(rows.filter((r) => r.date < "2027-01-02" || r.date > "2027-01-21")))).toEqual(["29 Asr 3:15"]);
   });
 });
 
@@ -62,6 +81,18 @@ describe("the month", () => {
   test("can fold a long list of new times, and only a long one", () => {
     expect(body("2027-01")).not.toContain("<details");
     expect(body("2027-03")).toContain("</b> on 5 days");
+    expect(body("2027-03")).not.toContain("many");
+    const ramadan = body("2027-02", timetable(rows.map((r) => ({ ...r, fajr_jamaat: r.fajr + 15 }))));
+    expect(ramadan).toContain('<details class="mnew many">');
+    expect(ramadan).toContain('<p class="mnew paper"><span><b>New Jama’ah times</b> on 28 days, marked in the table.</span></p><p class="mkey">');
+  });
+
+  test("doesn’t say that nothing changes when Jama’ah times are missing", () => {
+    const none = { fajr_jamaat: null, dhuhr_jamaat: null, asr_jamaat: null, maghrib_jamaat: null, isha_jamaat: null, jumuah: null };
+    const html = body("2027-02", timetable(rows.map((r) => (r.date < "2027-02-01" ? r : { ...r, ...none }))));
+    expect(plain(html)).toMatch(/^The Jama’ah times for this month haven’t been added yet\./);
+    expect(html).not.toContain('class="lane');
+    expect(news("2026-12", timetable(changed("2026-12-28", { isha_jamaat: null })))).toMatch(/^Some Jama’ah times for this month haven’t been added yet\. Next change: Fri 15 Jan/);
   });
 
   test("shows every time of every day as it was entered", () => {
@@ -93,6 +124,10 @@ describe("the month", () => {
   test("shows a day without a Jama’ah time as empty, and not as a time", () => {
     const html = body("2027-01", timetable(changed("2027-01-05", { asr_jamaat: null })));
     expect(html.match(/class="ja/g)).toHaveLength(31 * 5 - 1);
+    // The lane stops before it and starts again after it.
+    expect(html.match(/class="lane/g)).toHaveLength(31 * 5 - 1);
+    expect(html.match(/class="lane s"/g)).toHaveLength(5 + 3 + 1);
+    expect(html.match(/class="lane e"/g)).toHaveLength(5 + 3 + 1);
     expect(html).not.toMatch(/NaN|null|undefined/);
   });
 
