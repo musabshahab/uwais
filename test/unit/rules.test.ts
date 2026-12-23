@@ -63,6 +63,11 @@ describe.each(Array.from({ length: 13 }, (_, n) => 2027 + n))("%i", (year) => {
     expect(failing(back.filter((r) => r.date > `${year}-07-25`), (r) => r.sunrise - r.fajr_jamaat! < 75)).toEqual([]);
   });
 
+  test("moves Asr a full hour with the clocks in March, and then a quarter of an hour every Friday up to 7:00", () => {
+    const steps = moves("asr_jamaat").filter((d) => d >= spring && d < `${year}-08-01`).map((d) => by.get(d)!.asr_jamaat);
+    expect([by.get(addDays(spring, -1))!.asr_jamaat, ...steps]).toEqual([1005, 1065, 1080, 1095, 1110, 1125, 1140]);
+  });
+
   test("reaches every limit", () => {
     const span = (f: Field, days = rows): number[] => [Math.min(...days.map((r) => r[f]!)), Math.max(...days.map((r) => r[f]!))];
     expect(span("fajr_jamaat", plain)).toEqual([180, 420]);
