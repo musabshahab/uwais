@@ -8,6 +8,7 @@
     "deploy": "cf d1 migrations apply ae9f75d9-5571-4aa6-8d86-2dc61d6f2341 && cf deploy --prebuilt",
     "db:local": "cf d1 migrations apply ae9f75d9-5571-4aa6-8d86-2dc61d6f2341 --local --quiet",
     "load": "node scripts/load-timetable.ts",
+    "make-year": "node scripts/make-year.ts",
     "typecheck": "cf workers types --quiet && tsc -p tsconfig.json && tsc -p src/client/tsconfig.json && tsc -p src/sw/tsconfig.json",
     "test": "vitest run",
     "e2e": "playwright test --trace off"

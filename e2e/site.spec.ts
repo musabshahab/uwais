@@ -528,10 +528,10 @@ test("the month is light while the sun is up, and dark from Maghrib", async ({ p
 });
 
 test("the month lists its new times in the same folding box on every screen", async ({ page }) => {
-  await openAt(page, "/timetable?month=2027-03", "2027-01-15T11:00:00Z");
+  await openAt(page, "/timetable?month=2027-10", "2027-01-15T11:00:00Z");
   const list = page.locator(".mnew"), title = list.getByText("New Jama’ah times on 5 days");
-  await expect(page.locator(".mt .new")).toHaveCount(11);
-  await expect(list.locator(".pill")).toHaveCount(11);
+  await expect(page.locator(".mt .new")).toHaveCount(13);
+  await expect(list.locator(".pill")).toHaveCount(13);
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 800 });
     await expect(list.locator(".pill").first()).toBeHidden();
@@ -546,7 +546,7 @@ test("the month lists its new times in the same folding box on every screen", as
   await expect(list).toHaveText("No Jama’ah changes this month" + "Next: Fri 15 Jan Asr 2:45");
   await months.getByRole("link", { name: "Aug" }).click();
   await expect(list.getByRole("columnheader")).toHaveText(["Date", "Fajr", "Asr", "Isha"]);
-  await expect(list.getByRole("row", { name: "Fri 20" }).getByRole("cell")).toHaveText(["5:00", "no change", "no change"]);
+  await expect(list.getByRole("row", { name: "Fri 20" }).getByRole("cell")).toHaveText(["5:00", "6:30", "no change"]);
 });
 
 test("the list of new times stays open when changed times arrive", async ({ page }) => {
@@ -557,10 +557,10 @@ test("the list of new times stays open when changed times arrive", async ({ page
     days: timetable.map((day) => (day[0] === "2027-01-20" ? (day.with(11, (day[11] as number) + 15) as DayTuple) : day)),
   }), new URL("/api/times", page.url()).href));
   const list = page.locator(".mnew");
-  await list.getByText("New Jama’ah times on 3 days").click();
+  await list.getByText("New Jama’ah times on 2 days").click();
   await page.clock.runFor(10 * 60_000);
   // Isha is new on the 20th, and back to what it was on the 21st.
-  await expect(list.locator("summary")).toHaveText("New Jama’ah times on 5 days");
+  await expect(list.locator("summary")).toHaveText("New Jama’ah times on 4 days");
   await expect(list.locator(".pill").last()).toBeVisible();
 });
 
@@ -698,11 +698,11 @@ test("no line shows through the printed lanes between two days", async ({ page }
 });
 
 test("the browser’s own print menu prints the sheet, and only on paper", async ({ page }) => {
-  await openAt(page, "/timetable?month=2027-03", "2027-01-15T20:00:00Z");
+  await openAt(page, "/timetable?month=2027-04", "2027-01-15T20:00:00Z");
   await expect(page.locator("#paper")).toBeHidden();
   await page.emulateMedia({ media: "print" });
-  await expect(page.locator(".p-month")).toHaveText("March 2027");
-  await expect(page.locator(".p-new")).toHaveCount(11);
+  await expect(page.locator(".p-month")).toHaveText("April 2027");
+  await expect(page.locator(".p-new")).toHaveCount(15);
   await expect(page.locator(".p-foot")).toContainText("127.0.0.1");
   for (const web of ["main", "footer"]) await expect(page.locator(web)).toBeHidden();
   await expect(page.locator(".sheet")).toHaveCSS("print-color-adjust", "exact");
