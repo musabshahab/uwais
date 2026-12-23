@@ -219,6 +219,41 @@ test("the sun can’t be moved: the page always shows the present", async ({ pag
   await expect(page.locator("main").getByRole("button")).toHaveText(["Day before", "Day after"]);
 });
 
+/** How much of the sky has something passing through it, in pixels. */
+const passing = (page: Page): Promise<number> => page.evaluate(() => {
+  const { width, height } = document.querySelector<HTMLCanvasElement>("#alive")!;
+  return document.querySelector<HTMLCanvasElement>("#alive")!.getContext("2d")!.getImageData(0, 0, width, height).data.filter((v, i) => i % 4 === 3 && v > 40).length;
+});
+
+// What passes, how often and where is in test/client/alive.test.ts.
+for (const [name, time] of [["a shooting star falls", "2027-01-14T21:30:00Z"], ["birds or a plane come", "2027-01-14T11:00:00Z"]] as const) {
+  test(`${name} soon after the page opens`, async ({ page }) => {
+    await openAt(page, "/", time);
+    let most = 0;
+    for (let i = 0; i < 12; i++) {
+      await page.clock.runFor(500);
+      most = Math.max(most, await passing(page));
+    }
+    expect(most).toBeGreaterThan(20);
+  });
+}
+
+test("the sky stands still for someone who asked for less motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openAt(page, "/", "2027-01-14T21:30:00Z");
+  for (let i = 0; i < 6; i++) {
+    await page.clock.runFor(1000);
+    expect(await passing(page)).toBe(0);
+  }
+  await expect(page.locator("#twinkle")).toBeHidden();
+});
+
+test("nothing passes through the TV’s sky", async ({ page }) => {
+  await openAt(page, "/tv", "2027-01-14T21:30:00Z");
+  await expect(page.locator("#sky canvas")).toHaveCount(2);
+  await expect(page.locator("#alive, #twinkle")).toHaveCount(0);
+});
+
 test("another day can be looked at, with a way back to today", async ({ page }) => {
   await openAt(page, "/", "2027-01-14T11:00:00Z");
   const back = page.getByRole("button", { name: "Back to today" });

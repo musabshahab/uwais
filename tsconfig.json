@@ -14,5 +14,6 @@
     "erasableSyntaxOnly": true,
     "skipLibCheck": true
   },
-  "include": ["vite-plugin-sw.ts", "src/shared", "src/worker", "test", "scripts", "cloudflare.config.ts", "vite.config.ts", "vitest.config.ts", ".cloudflare/types"]
+  "include": ["vite-plugin-sw.ts", "src/shared", "src/worker", "test", "scripts", "cloudflare.config.ts", "vite.config.ts", "vitest.config.ts", ".cloudflare/types"],
+  "exclude": ["test/client"]
 }
