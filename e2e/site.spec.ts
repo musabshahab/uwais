@@ -178,7 +178,7 @@ test("every page but the TV has the name at the top, and only Today has the logo
   for (const path of ["/timetable", "/no-such-page", "/tv", "/admin", "/"]) {
     await page.goto(path);
     await expect(page.locator(".name")).toHaveText(path === "/tv" ? [] : [path === "/admin" ? "UWAIS Foundation office" : "UWAIS Foundation"]);
-    await expect(page.locator('img[src="/logo.svg"]')).toHaveCount(path === "/" ? 1 : 0);
+    await expect(page.locator('img[src="/logo.svg"]:visible')).toHaveCount(path === "/" ? 1 : 0);
   }
   const logo = page.locator(".name img");
   expect(await logo.evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth))).toBeGreaterThan(0);
@@ -290,6 +290,9 @@ test("on a small phone another day’s times fit on the screen too, and the sun 
   expect(isha.y + isha.height).toBeLessThanOrEqual(667);
   const sun = (await page.locator("#disc").boundingBox())!, back = (await page.getByRole("button", { name: "Back to today" }).boundingBox())!;
   expect(sun.y).toBeGreaterThan(back.y + back.height);
+  // The sun's part of the sky used to lie over it and take the tap.
+  await page.getByRole("button", { name: "Back to today" }).click();
+  expect(await words(page)).toMatch(/^Dhuhr Jama’ah in /);
 });
 
 test("on phones the names of the rows stand inside the mark when that is on Fajr", async ({ page }) => {
@@ -413,40 +416,106 @@ test("the month lists its new times, folded on a phone when there are many", asy
   await expect(folded.locator(".pill").last()).toBeVisible();
 });
 
-for (const [name, change] of [
-  ["with the times as they are", (days: DayTuple[]) => days],
+const CONTACT = { address: "12 Example Road, Example Town, Leicester LE5 0AA", phone: "0116 496 0000", email: "office@example.org" };
+
+/** Opens the month page in the evening on a phone, with the mosque's details as the office can add them, and visits every month. */
+async function everyMonth(page: Page, site: object, visit: (month: string) => Promise<void>): Promise<void> {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.route("**/timetable", async (route) => {
+    const response = await route.fetch(), html = await response.text();
+    await route.fulfill({ response, body: html.replace(/(?<=<script type="application\/json" id="data">).*?(?=<\/script>)/s, (data) => {
+      const payload = JSON.parse(data);
+      return JSON.stringify({ ...payload, days: timetable, site: { ...payload.site, ...site } }).replace(/</g, "\\u003c");
+    }) });
+  });
+  await openAt(page, "/timetable", "2027-01-15T20:00:00Z");
+  const months = await page.locator("#months a").evaluateAll((links) => links.map((a) => (a as HTMLElement).dataset.month!));
+  expect(months).toHaveLength(13);
+  for (const month of months) {
+    await page.locator(`#months [data-month="${month}"]`).click();
+    await expect(page.locator(`#months [data-month="${month}"]`)).toHaveAttribute("aria-current", "true");
+    await visit(month);
+  }
+}
+
+for (const [name, change, site] of [
+  ["with the times as they are", (days: DayTuple[]) => days, {}],
+  ["with the mosque’s address", (days: DayTuple[]) => days, CONTACT],
   // The eighth value of a day is the Fajr Jama’ah.
-  ["with a Fajr Jama’ah that moves every day", (days: DayTuple[]) => days.map((day, n) => day.with(7, (day[7] as number) - (n % 2) * 5) as DayTuple)],
-  ["with a Fajr Jama’ah that moves every third day", (days: DayTuple[]) => days.map((day, n) => day.with(7, (day[7] as number) - (Math.floor(n / 3) % 2) * 5) as DayTuple)],
+  ["with a Fajr Jama’ah that moves every day", (days: DayTuple[]) => days.map((day, n) => day.with(7, (day[7] as number) - (n % 2) * 5) as DayTuple), CONTACT],
+  // Short months have a larger picture. Each of these was once too wide, or had words on top of each other.
+  ["with ten days of each month", (days: DayTuple[]) => days.filter(([date]) => +date.slice(8) <= 10 || date < "2027"), {}],
+  ["with sixteen days of each month", (days: DayTuple[]) => days.filter(([date]) => +date.slice(8) <= 16 || date < "2027"), {}],
 ] as const) {
-  test(`every month prints on one sheet of A4, light even at night, ${name}`, async ({ page }) => {
-    // The month as a phone shows it must not be what is printed.
-    await page.setViewportSize({ width: 390, height: 800 });
+  test(`every month prints as one sheet of A4, ${name}`, async ({ page }) => {
     timetable = change(timetable);
-    await openAt(page, "/timetable", "2027-01-15T20:00:00Z");
-    // The office can add these on the admin page.
-    await page.locator("footer > div").first().evaluate((e) => {
-      e.innerHTML = '<b>UWAIS Foundation</b><p class="contact"><span>12 Example Road, Leicester LE5 0AA</span><a href="tel:01164960000">0116 496 0000</a><a href="mailto:office@example.org">office@example.org</a></p>';
-    });
-    for (const month of await page.locator("#months a").evaluateAll((links) => links.map((a) => (a as HTMLElement).dataset.month!))) {
-      await page.locator(`#months [data-month="${month}"]`).click();
-      await expect(page.locator(`#months [data-month="${month}"]`)).toHaveAttribute("aria-current", "true");
+    await everyMonth(page, site, async (month) => {
       const pdf = (await page.pdf({ preferCSSPageSize: true, printBackground: true })).toString("latin1");
       expect(pdf.match(/\/Type\s*\/Page\b/g), month).toHaveLength(1);
-    }
-    await page.emulateMedia({ media: "print" });
-    await expect(page.locator(".mt thead small").first()).toBeVisible();
-    await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(255, 255, 255)");
+      const [, , w, h] = pdf.match(/\/MediaBox\s*\[([^\]]*)\]/)![1]!.trim().split(/\s+/).map(Number);
+      expect([Math.round(w!), Math.round(h!)], month).toEqual([595, 842]);
+    });
+  });
+
+  test(`no words touch each other or the edge of the sheet, ${name}`, async ({ page }) => {
+    timetable = change(timetable);
+    await everyMonth(page, site, async (month) => {
+      await page.emulateMedia({ media: "print" });
+      const wrong = await page.evaluate(() => {
+        const mm = 96 / 25.4, sheet = document.querySelector(".sheet")!, { left: x, top: y, width } = sheet.getBoundingClientRect(), parts = [];
+        const walk = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT), range = document.createRange();
+        for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+          if (!node.textContent!.trim()) continue;
+          range.selectNodeContents(node);
+          const line = parseFloat(getComputedStyle(node.parentElement!).fontSize) * (node.parentElement instanceof SVGElement ? mm : 1);
+          for (const r of range.getClientRects()) {
+            // The box of a line is taller than its letters.
+            const spare = Math.max(0, (r.height - line * 0.72) / 2);
+            parts.push({ text: node.textContent!.trim(), left: r.left - x, right: r.right - x, top: r.top - y + spare, bottom: r.bottom - y - spare });
+          }
+        }
+        const outside = parts.filter((a) => a.left < 9 * mm || a.right > width - 9 * mm || a.top < 9 * mm || a.bottom > (297 - 13) * mm).map((a) => `${a.text} is at the edge`);
+        const touching = parts.flatMap((a, n) => parts.slice(n + 1).filter((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom).map((b) => `${a.text} touches ${b.text}`));
+        return { words: parts.length, wrong: [...outside, ...touching] };
+      });
+      expect(wrong.words, month).toBeGreaterThan(100);
+      expect.soft(wrong.wrong, month).toEqual([]);
+      await page.emulateMedia({ media: null });
+    });
   });
 }
 
-test("only the month prints its backgrounds", async ({ page }) => {
-  // Text is black on paper, and the land of the home page is dark at night.
+test("the browser’s own print menu prints the sheet, and only on paper", async ({ page }) => {
+  await openAt(page, "/timetable?month=2027-03", "2027-01-15T20:00:00Z");
+  await expect(page.locator("#paper")).toBeHidden();
   await page.emulateMedia({ media: "print" });
-  for (const [path, value] of [["/", "economy"], ["/timetable", "exact"]] as const) {
-    await page.goto(path);
-    await expect(page.locator(".times, .mt").first()).toHaveCSS("print-color-adjust", value);
-  }
+  await expect(page.locator(".p-month")).toHaveText("March 2027");
+  await expect(page.locator(".p-new")).toHaveCount(11);
+  await expect(page.locator(".p-foot")).toContainText("127.0.0.1");
+  for (const web of ["main", "footer"]) await expect(page.locator(web)).toBeHidden();
+  await expect(page.locator(".sheet")).toHaveCSS("print-color-adjust", "exact");
+});
+
+test("without a script, the month page is printed inside the paper’s margins, light even at night", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false }), page = await context.newPage();
+  await page.route("**/timetable?*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace(/data-look="\w+"/, 'data-look="night"') });
+  });
+  await page.goto("http://127.0.0.1:8787/timetable?month=2027-03");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("#mt")).toBeVisible();
+  await expect(page.locator("#paper")).toBeHidden();
+  await expect(page.locator(".mt .lane").first()).toHaveCSS("background-color", "rgb(230, 237, 245)");
+  await context.close();
+});
+
+test("the home page prints black on white", async ({ page }) => {
+  // The land is dark at night, and must not be printed under black text.
+  await openAt(page, "/", "2027-01-15T20:00:00Z");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".times").first()).toHaveCSS("print-color-adjust", "economy");
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(255, 255, 255)");
 });
 
 test("no two times of the month touch each other, however wide the page is", async ({ page }) => {

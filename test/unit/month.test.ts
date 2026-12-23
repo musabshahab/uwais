@@ -84,7 +84,7 @@ describe("the month", () => {
     expect(body("2027-03")).not.toContain("many");
     const ramadan = body("2027-02", timetable(rows.map((r) => ({ ...r, fajr_jamaat: r.fajr + 15 }))));
     expect(ramadan).toContain('<details class="mnew many">');
-    expect(ramadan).toContain('<p class="mnew paper"><span><b>New Jama’ah times</b> on 28 days, marked in the table.</span></p><p class="mkey">');
+    expect(ramadan).not.toContain('<p class="mnew');
   });
 
   test("doesn’t say that nothing changes when Jama’ah times are missing", () => {

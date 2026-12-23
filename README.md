@@ -5,7 +5,7 @@ The mosque's website: today's prayer and Jama’ah times under a sky that follow
 | Page | What it is |
 | --- | --- |
 | `/` | Today: countdown to the next Jama’ah, all times, Jumu’ah, changes this week, announcements |
-| `/timetable` | A month at a time, with the days on which Jama’ah times change. Prints on one sheet of A4 |
+| `/timetable` | A month at a time, with the days on which Jama’ah times change. Prints as a calendar for the wall, on one sheet of A4 |
 | `/tv` | The wall screen. Open it on the TV and leave it |
 | `/admin` | Import and change times, write announcements, edit the mosque's details |
 
@@ -28,7 +28,8 @@ One Cloudflare Worker (`src/worker`, Hono) serves everything. It writes the time
 - **Times** are minutes after midnight on the UK clock. Pages and TVs show UK time whatever their own clock or time zone says.
 - **The sky** is drawn from the sun's height, worked out in `src/shared/sun.ts` and fitted to each day's own sunrise and Maghrib. It is only a picture: no time shown to anyone is calculated. The sun is on its path (`src/shared/path.ts`) from before Fajr until an hour after Isha Jama’ah, and gone for the rest of the night.
 - **What passes through the sky** on Today is in `src/client/alive.ts`: shooting stars at night, and birds or a plane by day, never both at once. Something passes soon after the page opens, and then at random. Around Maghrib from October to March the birds are starlings. In the twilight only planes pass. It all stays clear of the words. The TV has none of it, and it stands still for anyone whose device asks for less motion.
-- **The month** (`src/shared/month.ts`) has a pale lane for each prayer’s Jama’ah times. A lane breaks where the time changes, and the first new time is gold. Each prayer is compared with the last time it was held, so Jumu’ah with the last Jumu’ah. Maghrib moves every day, so it is never marked as new. The page is light from sunrise to Maghrib and dark at night, and always light on paper.
+- **The month** (`src/shared/month.ts`) has a pale lane for each prayer’s Jama’ah times. A lane breaks where the time changes, and the first new time is gold. Each prayer is compared with the last time it was held, so Jumu’ah with the last Jumu’ah. Maghrib moves every day, so it is never marked as new. The page is light from sunrise to Maghrib and dark at night.
+- **The printed month** (`src/client/paper.ts`, `src/client/styles/paper.css`) is a sheet of its own, not the page on paper. The page keeps it ready and shows it only to the printer. It is drawn in millimetres: the picture on top shows the sun’s path on every day of that month, and the rows share the height that is left. A month with few days gets larger rows and a larger picture. Its classes start with `p-`, because `site.css` is there too.
 - **Spreadsheets** are read in the browser by `src/shared/sheet.ts`, which copes with most layouts, and checked by `src/shared/check.ts` both there and on the server.
 - **The logo** is `public/logo.svg`. After changing it, run `node scripts/make-icons.ts` to draw the app icons and the link preview again.
 - **The TV page** has to run on browsers as old as Chromium 68, so `tv.ts`, `tv.css` and the code they share avoid newer features.

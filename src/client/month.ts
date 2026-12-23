@@ -2,6 +2,7 @@ import { addMonths, monthBody, monthHead, monthKey, monthLinks, monthLook, month
 import { toMs } from "../shared/times.ts";
 import { $, setHtml, setText, stillness } from "./dom.ts";
 import { Live } from "./live.ts";
+import { paper } from "./paper.ts";
 import { startApp } from "./pwa.ts";
 import { town } from "./town.ts";
 
@@ -17,6 +18,8 @@ function show(): void {
   setText($("mname"), title);
   setText($("msub"), note);
   setHtml($("mbody"), monthBody(table, month, today, shift));
+  // Always ready, because the browser’s own menu prints too, not only the button.
+  setHtml($("paper"), paper(table, month, live.payload.site, location.host));
   document.title = `${title} timetable, ${live.payload.site.name}`;
   $<HTMLButtonElement>("mprev").disabled = table.empty || month <= monthOf(table.first);
   $<HTMLButtonElement>("mnext").disabled = table.empty || month >= monthOf(table.last);
