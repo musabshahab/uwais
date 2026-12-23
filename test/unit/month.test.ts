@@ -1,0 +1,137 @@
+import { describe, expect, test } from "vitest";
+import december from "../../seed/2026-12.csv?raw";
+import year from "../../seed/2027.csv?raw";
+import { plan } from "../../src/shared/check.ts";
+import { COLUMNS, Timetable } from "../../src/shared/day.ts";
+import { isNew, monthBody, monthHead, monthLinks, monthLook } from "../../src/shared/month.ts";
+import { mergeSheets, readCsv, readSheet } from "../../src/shared/sheet.ts";
+import { DAY_MS, isFriday, pack, time12, toDate, toMs, type DayRow } from "../../src/shared/times.ts";
+
+const rows = plan(new Map(), mergeSheets([december, year].map((csv) => readSheet({ name: "Seed", rows: readCsv(csv) }))).patches).rows;
+const timetable = (days: DayRow[]): Timetable => new Timetable({ days: days.map(pack) });
+const table = timetable(rows);
+const changed = (date: string, change: Partial<DayRow>): DayRow[] => rows.map((r) => (r.date === date ? { ...r, ...change } : r));
+
+const body = (month: string, on = table, today = "2026-12-22"): string => monthBody(on, toMs(month + "-01"), toMs(today), 0);
+const plain = (html: string): string => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+/** What the page says above the table. */
+const news = (month: string, on = table): string => plain(body(month, on).split('<p class="mkey">')[0]!);
+
+/** The new times of a month, as "15 Asr 2:45". */
+function fresh(month: string, on = table): string[] {
+  const out = [];
+  for (let ms = toMs(month + "-01"); toDate(ms).startsWith(month); ms += DAY_MS) {
+    const day = on.day(ms);
+    for (const i of COLUMNS) if (isNew(on, day, i)) out.push(`${toDate(ms).slice(8)} ${day.names[i]} ${time12(day.jamaat[i]!)}`);
+  }
+  return out;
+}
+
+describe("new Jama’ah times", () => {
+  test("are the days on which a time starts", () => {
+    expect(fresh("2027-01")).toEqual(["15 Asr 2:45", "22 Fajr 6:45", "29 Asr 3:15"]);
+    expect(fresh("2027-03").slice(-4)).toEqual(["28 Fajr 5:45", "28 Dhuhr 1:30", "28 Asr 6:00", "28 Isha 9:15"]);
+  });
+
+  test("never include Maghrib, which moves with the sun", () => {
+    const all = Array.from({ length: 12 }, (_, m) => fresh(`2027-${String(m + 1).padStart(2, "0")}`)).flat();
+    expect(all.length).toBeGreaterThan(30);
+    expect(all.filter((t) => t.includes("Maghrib"))).toEqual([]);
+  });
+
+  test("don’t include a Jumu’ah with its own time every week, or the day after it", () => {
+    const own = (from: string): DayRow[] => rows.map((r) => (isFriday(toMs(r.date)) ? { ...r, jumuah: r.date < from ? 13 * 60 : 13 * 60 + 15 } : r));
+    expect(fresh("2027-01", timetable(own("2028-01-01")))).toEqual(fresh("2027-01"));
+    expect(fresh("2027-01", timetable(own("2027-01-15")))).toEqual(["15 Jumu’ah 1:15", ...fresh("2027-01")]);
+  });
+
+  test("are not guessed from days that are missing", () => {
+    expect(fresh("2026-12")).toEqual([]);
+    expect(fresh("2027-01", timetable(rows.filter((r) => r.date !== "2027-01-14")))).toEqual(["22 Fajr 6:45", "29 Asr 3:15"]);
+    expect(fresh("2027-01", timetable(changed("2027-01-15", { asr_jamaat: null })))).toEqual(["22 Fajr 6:45", "29 Asr 3:15"]);
+  });
+});
+
+describe("the month", () => {
+  test("starts with its new times, or with the next ones when it has none", () => {
+    expect(news("2027-01")).toBe("New Jama’ah times Fri 15 Asr 2:45 Fri 22 Fajr 6:45 Fri 29 Asr 3:15");
+    expect(news("2026-12")).toBe("No Jama’ah changes this month. Only Maghrib moves, with the sunset. Next change: Fri 15 Jan Asr 2:45");
+    expect(news("2026-12", timetable(rows.filter((r) => r.date < "2027-01-15")))).toBe("No Jama’ah changes this month. Only Maghrib moves, with the sunset.");
+  });
+
+  test("can fold a long list of new times, and only a long one", () => {
+    expect(body("2027-01")).not.toContain("<details");
+    expect(body("2027-03")).toContain("</b> on 5 days");
+  });
+
+  test("shows every time of every day as it was entered", () => {
+    const shown = ["2026-12", ...Array.from({ length: 12 }, (_, m) => `2027-${String(m + 1).padStart(2, "0")}`)].flatMap((month) => body(month).match(/<tr class="day-row.*/g)!);
+    const times = (html: string): string[] => plain(html.slice(html.indexOf("</td>"))).match(/\d+:\d\d/g)!;
+    expect(shown.map(times)).toEqual(rows.map((r) => [
+      r.fajr, r.fajr_jamaat, r.sunrise, r.dhuhr, r.jumuah ?? r.dhuhr_jamaat, r.asr, r.asr_jamaat, r.maghrib, r.maghrib_jamaat, r.isha, r.isha_jamaat,
+    ].map((t) => time12(t!))));
+    expect(shown).toHaveLength(375);
+  });
+
+  test("breaks a lane exactly where a time is new", () => {
+    for (const month of ["2026-12", "2027-01", "2027-03", "2027-10"]) {
+      const html = body(month), count = (what: RegExp): number => html.match(what)?.length ?? 0;
+      // Every lane starts on the first day and ends on the last, whether or not a time is new on the first.
+      const breaks = 5 + fresh(month).filter((t) => !t.startsWith("01")).length;
+      expect(count(/class="lane s( e)?"/g), month).toBe(breaks);
+      expect(count(/class="lane( s)? e"/g), month).toBe(breaks);
+      expect(count(/class="ja new"/g), month).toBe(fresh(month).length);
+    }
+  });
+
+  test("breaks every lane where days are missing", () => {
+    const html = body("2027-01", timetable(rows.filter((r) => r.date !== "2027-01-05")));
+    expect(html.match(/class="day-row/g)).toHaveLength(30);
+    expect(html.match(/class="lane s"/g)).toHaveLength(5 + 5 + 3);
+  });
+
+  test("shows a day without a Jama’ah time as empty, and not as a time", () => {
+    const html = body("2027-01", timetable(changed("2027-01-05", { asr_jamaat: null })));
+    expect(html.match(/class="ja/g)).toHaveLength(31 * 5 - 1);
+    expect(html).not.toMatch(/NaN|null|undefined/);
+  });
+
+  test("marks today and the Fridays", () => {
+    const html = body("2027-01", table, "2027-01-15"), today = /<tr class="day-row now fr" id="today-row" aria-current="date">.*/.exec(html)![0];
+    expect(plain(today)).toMatch(/^Fri 15 Today Today 7 Shaban begins 6:41 Jama’ah 7:00 8:19 begins 12:20 12:45 Jumu’ah /);
+    expect(today).toContain('href="/"');
+    expect(html.match(/Jumu’ah/g)).toHaveLength(5);
+    expect(html.match(/class="day-row past|class="day-row fr past/g)).toHaveLength(14);
+  });
+
+  test("says how long after the Athan Maghrib Jama’ah is, only while that is true of every day", () => {
+    expect(body("2027-01")).toContain("Maghrib Jama’ah is 5 minutes after Maghrib begins.");
+    expect(body("2027-01", timetable(changed("2027-01-05", { maghrib_jamaat: 16 * 60 + 10 })))).not.toContain("minutes after Maghrib");
+  });
+
+  test("without times says so", () => {
+    expect(plain(body("2028-01"))).toBe("There are no times for this month yet.");
+    expect(plain(body("2027-01", timetable([])))).toBe("There are no times for this month yet.");
+    expect(monthLinks(timetable([]), toMs("2027-01-01"))).toBe("");
+  });
+
+  test.each([
+    ["2026-12", "December 2026", "Rajab 1448"],
+    ["2027-01", "January 2027", "Rajab and Shaban 1448"],
+    ["2027-06", "June 2027", "Dhul Hijjah 1448 and Muharram 1449"],
+  ])("%s is called %s, %s", (month, title, note) => {
+    expect(monthHead(table, toMs(month + "-01"), 0)).toEqual({ title, note });
+  });
+
+  test("links to every month of the timetable", () => {
+    const links = monthLinks(table, toMs("2027-03-01"));
+    expect(plain(links)).toBe("Dec 2026 Jan 2027 Feb Mar Apr May Jun Jul Aug Sept Oct Nov Dec");
+    expect(links.match(/aria-current/g)).toHaveLength(1);
+    expect(links).toContain('<a href="/timetable?month=2027-03" data-month="2027-03" aria-current="true">Mar</a>');
+  });
+});
+
+test("the page is light from sunrise until Maghrib", () => {
+  const day = table.day(toMs("2027-01-15")), sunrise = day.begins[1]!, maghrib = day.begins[4]!;
+  expect([0, sunrise - 1, sunrise, maghrib - 1, maghrib, 1439].map((m) => monthLook(day, m))).toEqual(["night", "night", "day", "day", "night", "night"]);
+});

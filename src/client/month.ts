@@ -1,7 +1,9 @@
-import { addMonths, monthHead, monthKey, monthOf, monthTable, pickMonth } from "../shared/month.ts";
-import { $, setText, stillness } from "./dom.ts";
+import { addMonths, monthBody, monthHead, monthKey, monthLinks, monthLook, monthOf, pickMonth } from "../shared/month.ts";
+import { toMs } from "../shared/times.ts";
+import { $, setHtml, setText, stillness } from "./dom.ts";
 import { Live } from "./live.ts";
 import { startApp } from "./pwa.ts";
+import { town } from "./town.ts";
 
 const live = new Live(() => show());
 const asked = (): string | null => new URLSearchParams(location.search).get("month");
@@ -11,18 +13,19 @@ let month = pickMonth(live.table, asked(), today);
 
 function show(): void {
   today = live.clock().day;
-  const shift = live.payload.site.hijriShift, { title, note } = monthHead(live.table, month, shift);
+  const { table } = live, shift = live.payload.site.hijriShift, { title, note } = monthHead(table, month, shift);
   setText($("mname"), title);
   setText($("msub"), note);
-  $("mt").innerHTML = monthTable(live.table, month, today, shift);
+  setHtml($("mbody"), monthBody(table, month, today, shift));
   document.title = `${title} timetable, ${live.payload.site.name}`;
-  limits();
-}
-
-function limits(): void {
-  const { table } = live;
   $<HTMLButtonElement>("mprev").disabled = table.empty || month <= monthOf(table.first);
   $<HTMLButtonElement>("mnext").disabled = table.empty || month >= monthOf(table.last);
+
+  const months = $("months");
+  setHtml(months, monthLinks(table, month));
+  const on = months.querySelector<HTMLElement>("[aria-current]");
+  // The row of months is wider than a phone.
+  if (on) months.scrollLeft = on.offsetLeft - (months.clientWidth - on.offsetWidth) / 2;
 }
 
 function turn(to: number): void {
@@ -33,6 +36,13 @@ function turn(to: number): void {
 
 $("mprev").onclick = () => turn(addMonths(month, -1));
 $("mnext").onclick = () => turn(addMonths(month, 1));
+$("months").onclick = (e) => {
+  const link = (e.target as Element).closest<HTMLElement>("[data-month]");
+  if (!link || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  turn(toMs(`${link.dataset.month}-01`));
+  $("months").querySelector<HTMLElement>("[aria-current]")?.focus({ preventScroll: true });
+};
 $("mtoday").onclick = () => {
   if (month !== monthOf(today)) turn(today);
   document.getElementById("today-row")?.scrollIntoView({ block: "center", behavior: stillness.matches ? "auto" : "smooth" });
@@ -43,11 +53,20 @@ addEventListener("popstate", () => {
   show();
 });
 
+/** Light while the sun is up, dark while it is down. */
+function light(): void {
+  const { day, minutes } = live.clock(), look = monthLook(live.table.day(day), minutes), root = document.documentElement.dataset;
+  if (root.look !== look) root.look = look;
+}
+
+$("town").innerHTML = town();
 // The page may be a stored copy written for another month, so it is written again here.
+light();
 show();
 
 // It may also stay open for days, or learn from the server that this device's date is wrong.
 setInterval(() => {
+  light();
   const { day } = live.clock();
   if (day === today) return;
   if (!asked()) month = pickMonth(live.table, null, day);

@@ -268,6 +268,69 @@ test("months turn, stop at the ends of the timetable, and work with the back but
   await expect(title).toHaveText("November 2027");
 });
 
+test("a month can be picked from the row of months", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await openAt(page, "/timetable", "2027-01-15T11:00:00Z");
+  const title = page.getByRole("heading", { level: 1 }), months = page.locator("#months");
+  await expect(months.locator("a")).toHaveCount(13);
+  await months.getByRole("link", { name: "Oct" }).click();
+  await expect(title).toHaveText("October 2027");
+  await expect(page).toHaveURL(/month=2027-10$/);
+  const picked = months.locator("[aria-current]");
+  await expect(picked).toHaveText("Oct");
+  await expect(picked).toBeFocused();
+  await expect(picked).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "Go to today" }).click();
+  await expect(title).toHaveText("January 2027");
+  await expect(page).toHaveURL(/\/timetable$/);
+  await expect(page.locator("#today-row")).toBeInViewport({ ratio: 1 });
+});
+
+test("the month is light while the sun is up, and dark from Maghrib", async ({ page }) => {
+  // Sunrise is at 8:19 and Maghrib at 4:11.
+  await openAt(page, "/timetable", "2027-01-15T08:18:30Z");
+  const html = page.locator("html"), paper = (): Promise<string> => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await expect(html).toHaveAttribute("data-look", "night");
+  const dark = await paper();
+  await page.clock.fastForward(60_000);
+  await expect(html).toHaveAttribute("data-look", "day");
+  await expect.poll(paper).not.toBe(dark);
+  await page.clock.fastForward("07:51:00");
+  await expect(html).toHaveAttribute("data-look", "day");
+  await page.clock.fastForward(60_000);
+  await expect(html).toHaveAttribute("data-look", "night");
+  await expect.poll(paper).toBe(dark);
+});
+
+test("the month lists its new times, folded on a phone when there are many", async ({ page }) => {
+  await openAt(page, "/timetable?month=2027-03", "2027-01-15T11:00:00Z");
+  const list = page.locator("p.mnew"), folded = page.locator("details.mnew");
+  await expect(page.locator(".mt .new")).toHaveCount(11);
+  await expect(list.locator(".pill")).toHaveCount(11);
+  await expect(list).toBeVisible();
+  await expect(folded).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(list).toBeHidden();
+  await expect(folded.locator(".pill").first()).toBeHidden();
+  await folded.getByText("New Jama’ah times on 5 days").click();
+  await expect(folded.locator(".pill").last()).toBeVisible();
+});
+
+test("every month prints on one sheet of A4, light even at night", async ({ page }) => {
+  // The month as a phone shows it must not be what is printed.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await openAt(page, "/timetable", "2027-01-15T20:00:00Z");
+  for (const month of await page.locator("#months a").evaluateAll((links) => links.map((a) => (a as HTMLElement).dataset.month!))) {
+    await page.locator(`#months [data-month="${month}"]`).click();
+    await expect(page.locator(`#months [data-month="${month}"]`)).toHaveAttribute("aria-current", "true");
+    const pdf = (await page.pdf({ preferCSSPageSize: true, printBackground: true })).toString("latin1");
+    expect(pdf.match(/\/Type\s*\/Page\b/g), month).toHaveLength(1);
+  }
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".mt thead small").first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(255, 255, 255)");
+});
+
 for (const width of [320, 390, 768, 1024, 1280, 1920]) {
   test(`nothing runs off the side at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
@@ -276,11 +339,13 @@ for (const width of [320, 390, 768, 1024, 1280, 1920]) {
       const over = await page.evaluate(() => {
         const wide = document.documentElement.clientWidth;
         return [...document.querySelectorAll("h1, h1 span, p, b, a, button, .c, h2, h3")]
-          .filter((e) => e.getClientRects().length && !e.closest(".vh, .tvbar"))
+          // The row of months moves sideways.
+          .filter((e) => e.getClientRects().length && !e.closest(".vh, .tvbar, .months"))
           .filter((e) => e.getBoundingClientRect().right > wide + 1 || e.getBoundingClientRect().left < -1)
           .map((e) => `${e.tagName}#${e.id} ${e.textContent?.slice(0, 30)}`);
       });
       expect(over, path).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), path).toBe(true);
     }
   });
 }
