@@ -78,12 +78,12 @@ function goTo(minutes: Minutes): void {
   show();
 }
 
-/** Lets the sun travel to a time, and picks the real clock up again on arrival when asked to. */
-function glide(to: Minutes, thenReal = false): void {
+/** Lets the sun travel back to the real time, and picks the clock up again on arrival. */
+function glide(to: Minutes): void {
   stop();
   const from = at.minutes, begun = performance.now();
   const arrive = (): void => {
-    at.real = thenReal;
+    at.real = true;
     drawn.when = 0;
     show();
   };
@@ -122,7 +122,7 @@ function backToNow(): void {
   const clock = live.clock(), glides = at.day === clock.day && !document.hidden;
   at.day = clock.day;
   address();
-  if (glides) return glide(clock.minutes, true);
+  if (glides) return glide(clock.minutes);
   stop();
   at.real = true;
   drawn.when = 0;
@@ -146,53 +146,51 @@ $("play").onclick = play;
 $("now").onclick = backToNow;
 $("before").onclick = () => stepDay(-1);
 $("after").onclick = () => stepDay(1);
-$("times").onclick = (e) => {
-  const button = (e.target as Element).closest<HTMLElement>("[data-go]");
-  if (button) glide(live.table.day(at.day).at[Number(button.dataset.go)]!);
-};
 $("scrub").oninput = () => {
   stop();
   goTo(Number($<HTMLInputElement>("scrub").value));
 };
 
-/* Dragging the sun. On touch only a sideways drag or a tap moves it, so that the page can still be scrolled. */
+/* Moving the sun by hand. Only the path and the sun on it can be taken hold of (#grab): all around them nothing happens,
+   and the page scrolls. On the path itself a finger that goes up or down scrolls too, and only a sideways drag or a tap
+   moves the sun. */
 {
   const arc = $("arc");
-  let down = false, dragging = false, from = { x: 0, y: 0 };
-  const move = (e: PointerEvent): void => goTo(scene.minutesAt(e.clientX - arc.getBoundingClientRect().left));
+  let held: { x: number; y: number; sun: boolean; place: number } | null = null, dragging = false, scrolled = -Infinity;
+  const hold = (what: typeof held): void => {
+    held = what;
+    dragging = false;
+    arc.classList.toggle("held", !!held);
+  };
   arc.addEventListener("pointerdown", (e) => {
-    if ((e.target as Element).closest("button")) return;
-    // A second finger is there to zoom the page.
-    down = e.isPrimary;
-    if (!down) return;
-    from = { x: e.clientX, y: e.clientY };
-    dragging = e.pointerType !== "touch";
+    hold(null);
+    const on = e.target as Element, finger = e.pointerType !== "mouse";
+    // A second finger is there to zoom the page, and a tap while the page still rolls is there to stop it.
+    if (!on.matches("#grab > *") || !e.isPrimary || e.button || (finger && performance.now() - scrolled < 200)) return;
+    const { left, top } = arc.getBoundingClientRect(), sun = on.matches("circle");
+    hold({ x: e.clientX, y: e.clientY, sun, place: sun ? scene.sunX : scene.nearest(e.clientX - left, e.clientY - top) });
     arc.setPointerCapture(e.pointerId);
-    if (dragging) {
-      stop();
-      move(e);
-    }
   });
   arc.addEventListener("pointermove", (e) => {
-    if (!down || !e.isPrimary) return;
+    if (!held || !e.isPrimary) return;
     if (!dragging) {
-      const across = Math.abs(e.clientX - from.x), along = Math.abs(e.clientY - from.y);
-      if (Math.max(across, along) < 8) return;
-      down = across > along;
-      if (!down) return;
+      const across = Math.abs(e.clientX - held.x), along = Math.abs(e.clientY - held.y), finger = e.pointerType !== "mouse";
+      if (Math.max(across, along) < (finger ? 8 : 3)) return;
+      if (finger && along >= across) return hold(null);
       dragging = true;
       stop();
     }
-    move(e);
+    goTo(scene.minutesAt(held.place + e.clientX - held.x));
   });
   arc.addEventListener("pointerup", (e) => {
-    if (down && !dragging) {
+    if (held && e.isPrimary && !dragging && !held.sun) {
       stop();
-      move(e);
+      goTo(scene.minutesAt(held.place));
     }
-    down = false;
+    hold(null);
   });
-  arc.addEventListener("pointercancel", () => (down = false));
+  arc.addEventListener("pointercancel", () => hold(null));
+  addEventListener("scroll", () => (scrolled = performance.now()), { passive: true });
 }
 
 /* ---------- keeping up ---------- */

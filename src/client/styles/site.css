@@ -29,9 +29,13 @@ h1 { font-size: clamp(48px, min(7.6vw, 12.5svh), 116px); text-wrap: balance; }
 .step button { min-width: 44px; min-height: 44px; padding: 0 10px; font-weight: 600; font-size: 17px; }
 .step button:disabled { opacity: .45; text-decoration: none; cursor: default; }
 
-.arc { touch-action: pan-y pinch-zoom; cursor: grab; user-select: none; -webkit-user-select: none; }
-.arc:active { cursor: grabbing; }
-.arc::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--strip); }
+.arc { touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
+/* What a finger or the mouse can take hold of: the path, a little wider than it looks, and the sun. Nothing around them. */
+#grab { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% + var(--strip)); }
+#grab path { fill: none; stroke: transparent; stroke-width: 32px; stroke-linejoin: round; pointer-events: stroke; }
+#grab circle { fill: transparent; }
+#grab path, #grab circle { cursor: grab; }
+.arc.held { cursor: grabbing; }
 .go {
   position: absolute; right: var(--pad); top: 0; z-index: 3; display: flex; gap: 4px; color: #fff; background: #0a143cb8;
   border-radius: 26px; padding: 4px 4px 4px 18px; font-size: 17px; white-space: nowrap;
@@ -50,8 +54,7 @@ h1 { font-size: clamp(48px, min(7.6vw, 12.5svh), 116px); text-wrap: balance; }
 
 .land { padding: var(--strip) var(--pad) clamp(16px, 3svh, 34px); }
 .times [role=rowheader] { font-size: 18px; padding-right: 18px; }
-.times .hd button { width: 100%; min-height: 48px; font-size: clamp(15px, 1.9vw, 25px); line-height: 1.1; font-weight: 600; }
-.times .hd button:hover { text-decoration: underline; text-underline-offset: 6px; }
+.times .hd span { display: flex; align-items: center; justify-content: center; min-height: 48px; font-size: clamp(15px, 1.9vw, 25px); line-height: 1.1; }
 .times .be { font-size: clamp(20px, 2.5vw, 34px); }
 .times .ja { font-size: clamp(21px, 3.3vw, 48px); padding-bottom: 12px; }
 
@@ -284,7 +287,7 @@ details.mnew, .mkey { display: none; }
   .times [role=rowheader] { grid-column: 1 / -1; padding: 8px 0 0; font-size: 16px; line-height: 1.2; }
   /* Still there for screen readers, so that each row has as many cells as the next. */
   .times [role=rowheader].e { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-  .times .hd button { font-size: clamp(15px, 2.6vw, 20px); }
+  .times .hd span { font-size: clamp(15px, 2.6vw, 20px); }
   .times .be { font-size: clamp(20px, 3.8vw, 28px); }
   .times .ja { font-size: clamp(21px, 4.4vw, 34px); }
   .times .c { padding-inline: 0; }
@@ -301,7 +304,7 @@ details.mnew, .mkey { display: none; }
   .when { margin-top: 6px; font-size: 20px; }
   .land { padding-bottom: 10px; }
   .times .c { padding: 0 2px; }
-  .times .hd button { min-height: 44px; font-size: 21px; }
+  .times .hd span { min-height: 44px; font-size: 21px; }
   .times .be { font-size: 26px; }
   .times .ja { font-size: 36px; padding-bottom: 6px; }
 }
@@ -309,14 +312,14 @@ details.mnew, .mkey { display: none; }
   :root { --strip: 52px; }
   .hero { grid-template-rows: auto auto minmax(150px, 1fr) auto; }
   .times [role=rowheader] { padding-top: 2px; }
-  .times .hd button { min-height: 44px; }
+  .times .hd span { min-height: 44px; }
 }
 @media (max-width: 350px) {
   .name { font-size: 17px; gap: 6px; }
   .name img { width: 24px; height: 24px; }
   .bar { gap: 6px; }
   .bar nav a { font-size: 16px; padding: 0 6px; }
-  .times .hd button { font-size: 13px; }
+  .times .hd span { font-size: 13px; }
 }
 @media (max-width: 300px) {
   .times .ja { font-size: 19px; }

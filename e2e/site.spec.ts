@@ -204,23 +204,114 @@ test("no two things on a page have the same name", async ({ page }) => {
   }
 });
 
+/** Where the dot of a prayer is on the path. */
+async function dot(page: Page, prayer: number): Promise<{ x: number; y: number }> {
+  const { x, y, width, height } = (await page.locator("#under circle").nth(prayer).boundingBox())!;
+  return { x: x + width / 2, y: y + height / 2 };
+}
+/** Where the sun is, or the ring that takes its place. */
+async function sun(page: Page): Promise<{ x: number; y: number }> {
+  const { x, y, width, height } = (await page.locator("#grab circle").boundingBox())!;
+  return { x: x + width / 2, y: y + height / 2 };
+}
+
 test("the sun can be moved, and goes back to now", async ({ page }) => {
   await openAt(page, "/", "2027-01-14T11:00:00Z");
-  await page.getByRole("button", { name: "Asr" }).click();
-  await page.clock.runFor(1500);
-  await expect(page.locator("#at")).toHaveText("1:52 pm");
+  const time = page.locator("#at"), asr = await dot(page, 3);
+  await page.mouse.click(asr.x, asr.y);
+  await expect(time).toHaveText(/^1:(49|5\d) pm$/);
   await page.getByRole("button", { name: "Back to now" }).click();
   await page.clock.runFor(1500);
+  await expect(time).toHaveText("11:00 am");
+
+  // Taking hold of the sun at its edge doesn't make it jump.
+  const from = await sun(page);
+  await page.mouse.move(from.x + 20, from.y);
+  await page.mouse.down();
+  await page.mouse.move(asr.x + 20, 5, { steps: 5 });
+  await page.mouse.up();
+  await expect(time).toHaveText(/^1:5[1-3] pm$/);
+});
+
+test("the mouse moves the sun only on its path", async ({ page }) => {
+  await openAt(page, "/", "2027-01-14T11:00:00Z");
+  const dhuhr = await dot(page, 2), fajr = await dot(page, 0), at = await sun(page);
+  for (const [x, y] of [[dhuhr.x, dhuhr.y - 24], [dhuhr.x, dhuhr.y + 24], [fajr.x, fajr.y - 24], [fajr.x, fajr.y + 24], [fajr.x, dhuhr.y], [at.x, at.y]] as const) {
+    await page.mouse.click(x, y);
+    await expect(page.locator("#now"), `after a click at ${x}, ${y}`).toBeHidden();
+  }
+  await page.mouse.click(dhuhr.x, dhuhr.y, { button: "right" });
   await expect(page.locator("#at")).toHaveText("11:00 am");
+});
+
+// Abu's own phone changed the time whenever a finger landed near the path while scrolling.
+test.describe("a finger", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  async function swipe(page: Page, from: { x: number; y: number }, dx: number, dy: number): Promise<void> {
+    const devtools = await page.context().newCDPSession(page);
+    const send = (type: "touchStart" | "touchMove" | "touchEnd", part = 0): Promise<unknown> =>
+      devtools.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: from.x + dx * part, y: from.y + dy * part }] });
+    await send("touchStart");
+    for (let i = 1; i <= 10; i++) await send("touchMove", i / 10);
+    await send("touchEnd");
+    await devtools.detach();
+  }
+
+  test("changes nothing around the path", async ({ page }) => {
+    await openAt(page, "/", "2027-01-14T11:00:00Z");
+    const fajr = await dot(page, 0), dhuhr = await dot(page, 2), asr = await dot(page, 3);
+    const name = (await page.getByRole("columnheader", { name: "Asr" }).boundingBox())!, words = (await page.locator("#drag").boundingBox())!;
+    for (const [where, x, y] of [
+      ["above the path", asr.x, asr.y - 24],
+      ["under the path", dhuhr.x, dhuhr.y + 24],
+      ["in the sky", fajr.x, dhuhr.y],
+      ["on the land", dhuhr.x, fajr.y],
+      ["on a prayer’s name", name.x + name.width / 2, name.y + name.height / 2],
+      ["on the words beside the button", words.x + 30, words.y + 10],
+    ] as const) {
+      await page.touchscreen.tap(x, y);
+      await swipe(page, { x, y }, 120, 4);
+      await page.clock.runFor(1500);
+      await expect(page.locator("#now"), `after a tap and a swipe ${where}`).toBeHidden();
+      await expect(page.locator("#at")).toHaveText("11:00 am");
+    }
+  });
+
+  test("scrolls the page from the path and from the sun too", async ({ page }) => {
+    await openAt(page, "/", "2027-01-14T11:00:00Z");
+    for (const place of [await dot(page, 3), await sun(page)]) {
+      await swipe(page, place, 30, -300);
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
+      await expect(page.locator("#now")).toBeHidden();
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.clock.runFor(1000);
+    }
+  });
+
+  test("moves the sun on its path", async ({ page }) => {
+    await openAt(page, "/", "2027-01-14T11:00:00Z");
+    const time = page.locator("#at"), asr = await dot(page, 3), at = await sun(page);
+    // A tap on the sun leaves it where it is.
+    await page.touchscreen.tap(at.x, at.y);
+    await expect(page.locator("#now")).toBeHidden();
+    // Forwards with the sun, then back from any other place on the path.
+    await swipe(page, { x: at.x - 10, y: at.y + 10 }, asr.x - at.x, -30);
+    await expect(time).toHaveText(/^1:5[1-3] pm$/);
+    const maghrib = await dot(page, 4), dhuhr = await dot(page, 2);
+    await swipe(page, maghrib, asr.x - maghrib.x, 0);
+    await expect(time).toHaveText(/^1:(4\d|5\d) pm$/);
+    await page.touchscreen.tap(dhuhr.x, dhuhr.y);
+    await expect(time).toHaveText(/^12:(1|2)\d pm$/);
+  });
 });
 
 test("a moved sun goes back to now by itself, so that nobody finds an old countdown later", async ({ page }) => {
   await openAt(page, "/", "2027-01-14T11:00:00Z");
-  await page.getByRole("button", { name: "Asr" }).click();
-  await page.clock.runFor(1500);
+  await page.locator("#scrub").fill("830");
   await page.clock.fastForward(30_000);
   await page.clock.runFor(1000);
-  await expect(page.locator("#at")).toHaveText("1:52 pm");
+  await expect(page.locator("#at")).toHaveText("1:50 pm");
   await page.clock.fastForward("24:00:00");
   await page.clock.runFor(3000);
   await expect(page.locator("#greg")).toHaveText("Friday 15 January");

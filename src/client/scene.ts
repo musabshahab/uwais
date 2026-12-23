@@ -44,10 +44,14 @@ export interface Frame {
 export class Scene {
   /** Set while something else covers the page, so that the sky isn't painted for nothing. */
   covered = false;
+  /** How far from the left the sun stands. */
+  sunX = 0;
   private clouds: Clouds;
   private shape: Shape | null = null;
   private sky: SkyFrame | null = null;
   private warp: Warp | null = null;
+  /** Points along the path as drawn. */
+  private line: { x: number; y: number }[] = [];
   private pillarKey = "";
   private moonDay = NaN;
 
@@ -131,8 +135,10 @@ export class Scene {
     // The line itself runs from one edge of the page to the other.
     const reached = along ?? m, first = `M0 ${y(sun.height(warp.start)).toFixed(1)}`;
     let whole = first, gone = "";
+    this.line = [];
     for (let q = warp.start; q <= warp.end + 1; q += 6) {
-      const point = `L${warp.x(q).toFixed(1)} ${y(sun.height(q)).toFixed(1)}`;
+      const place = { x: warp.x(q), y: y(sun.height(q)) }, point = `L${place.x.toFixed(1)} ${place.y.toFixed(1)}`;
+      this.line.push(place);
       whole += point;
       if (q <= reached) gone = (gone || first) + point;
     }
@@ -150,7 +156,7 @@ export class Scene {
     $("under").innerHTML = `<g fill="none" stroke="${ink}" stroke-width="${width}" stroke-linecap="round" clip-path="url(#clip-below)"><path d="${whole}" stroke-dasharray="1 9" stroke-opacity=".75"/><path d="${gone}" stroke-opacity=".5"/></g>${dots}`;
 
     /* the sun */
-    const height = p.height, sx = warp.x(reached), sy = y(height), size = tv ? s.strip / 49 : phone ? 0.8 : 1;
+    const height = p.height, sx = (this.sunX = warp.x(reached)), sy = y(height), size = tv ? s.strip / 49 : phone ? 0.8 : 1;
     const disc = $("disc").style;
     disc.transform = `translate(${sx}px,${Math.min(sy, s.h + 60)}px) scale(${size})`;
     disc.opacity = along != null && height > -5 ? "1" : "0";
@@ -158,7 +164,10 @@ export class Scene {
     ring.style.transform = `translate(${sx}px,${sy - s.arcTop}px)`;
     // From the moment the roofs hide the sun a ring takes its place, so there is always something moving along the path.
     ring.classList.toggle("down", along != null && sy - 28 * size > s.h - s.roofs);
-    if (!tv) this.label(along == null ? null : m, sx, sy, height, phone);
+    if (!tv) {
+      this.label(along == null ? null : m, sx, sy, height, phone);
+      this.handles(whole, sx, sy, along == null ? 0 : 28 * size);
+    }
 
     /* the sky behind it all */
     const f = s.words, evening = p.evening;
@@ -213,9 +222,22 @@ export class Scene {
     svg.innerHTML = `<clipPath id="clip-moon">${lit}</clipPath>${lit}<g fill="#c9c3b4" opacity=".45" clip-path="url(#clip-moon)"><circle cx="4" cy="-11" r="8"/><circle cx="13" cy="5" r="6"/><circle cx="1" cy="11" r="5"/><circle cx="15" cy="-10" r="4"/></g>`;
   }
 
+  /** Lays what can be taken hold of over the path and the sun. The same two shapes stay, because a finger may be on one. */
+  private handles(path: string, x: number, y: number, r: number): void {
+    const [line, disc] = $("grab").children, up = `translate(0 ${-this.shape!.arcTop})`;
+    for (const [name, value] of Object.entries({ d: path, transform: up })) line!.setAttribute(name, value);
+    for (const [name, value] of Object.entries({ cx: x, cy: y, r, transform: up })) disc!.setAttribute(name, String(value));
+  }
+
   /** The minute of the day whose sun stands at this distance from the left. */
   minutesAt(x: number): Minutes {
     return this.warp?.minutes(x) ?? 0;
+  }
+
+  /** How far from the left the sun stands at the place on its path nearest to a point of the arc. */
+  nearest(x: number, y: number): number {
+    const far = (p: { x: number; y: number }): number => Math.hypot(p.x - x, p.y - this.shape!.arcTop - y);
+    return this.line.reduce((best, p) => (far(p) < far(best) ? p : best)).x;
   }
 
   /** Keeps the clouds moving while the sky is on screen. */
