@@ -96,7 +96,7 @@ footer b { color: var(--ink); font-size: 20px; }
   --lane: #dde8f3; --friday: #e8eef3; --friday-lane: #c5d7ea; --hover: #101a3a0d;
   --now: #19396f; --now-lane: #33558f; --now-ink: #f7f9fa; --now-soft: #d5e0f2;
   --gold: #f3cf63; --button: #0a143c66;
-  --high: linear-gradient(180deg, #123f7c 0, #1c5a9d 48%, #3f86c1 80%, #8fc0e0 100%);
+  --high: linear-gradient(180deg, #123f7c 0, #1c5a9d 48%, #3678b3 80%, #8fc0e0 100%);
   --far: #5c93c4; --mid: #3a70a8; --near: #22508a; --lamp: 0;
   /* The page is as wide as its table can be read across. */
   --pad: max(clamp(12px, 3.4vw, 40px), calc(50vw - 560px), env(safe-area-inset-left), env(safe-area-inset-right));
@@ -118,7 +118,9 @@ footer b { color: var(--ink); font-size: 20px; }
 .mtitle { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 14px 32px; padding: clamp(4px, 1vw, 12px) var(--pad) 0; }
 .mtitle h1 { font-size: clamp(42px, 5.2vw, 70px); }
 .mtitle p { font-size: 20px; font-weight: 500; line-height: 1.3; margin-top: 8px; }
-.mnav { display: flex; gap: 8px; }
+/* The space in these rows is margins, because Safari 14.0 and Chrome before 84 have no gap in a flex row. */
+.mnav { display: flex; }
+.mnav button + button { margin-left: 8px; }
 .mnav button { min-width: 44px; background: var(--button); }
 .mnav button:hover { text-decoration: underline; text-underline-offset: 5px; }
 .mnav button:disabled { opacity: .45; cursor: default; }
@@ -132,12 +134,19 @@ footer b { color: var(--ink); font-size: 20px; }
 .months a:focus-visible { outline-offset: -3px; }
 
 .mbody { padding: 0 var(--pad); }
-.mnew { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 26px; padding: 22px 0 12px; }
-.mnew b { margin-right: 4px; }
-.mnew .nw + .nw { margin-left: 8px; }
-.nw { white-space: nowrap; }
+.mnew { display: flex; flex-wrap: wrap; align-items: center; padding: 18px 0 8px; }
+.mnew > b, .mnew > span { margin: 4px 18px 4px 0; }
+.mnew span b, .mnew summary b { margin-right: 5px; }
+.nw { white-space: nowrap; margin-right: 8px; }
 .pill { font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums lining-nums; background: var(--gold); color: #101a3a; border-radius: 9px; padding: 1px 8px; margin-left: 4px; }
-details.mnew, .mkey { display: none; }
+/* A long list folds on a phone, and a very long one everywhere. */
+details.mnew, .paper, .mkey { display: none; }
+details.many { display: block; }
+details.mnew > span { display: inline-block; margin: 10px 18px 0 0; }
+.mnew summary { display: flex; align-items: center; min-height: 44px; margin: -8px 0; cursor: pointer; list-style: none; }
+.mnew summary::-webkit-details-marker { display: none; }
+.mnew summary svg { margin-left: 10px; }
+.mnew[open] summary svg { transform: rotate(180deg); }
 
 .mt { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums lining-nums; }
 .w-d { width: 92px; }
@@ -152,6 +161,8 @@ details.mnew, .mkey { display: none; }
 .mt td, .mt tbody th { padding: 0; border-bottom: 1px solid var(--rule); font-weight: 400; text-align: center; }
 .mt tbody th { text-align: left; white-space: nowrap; }
 .mt .d { height: var(--row); display: flex; align-items: center; font-size: 19px; line-height: 1.15; text-decoration: none; }
+/* The ring lies over the lane beside it, and within the height of the row, because it is as light as the page on today’s. */
+.mt .d:focus-visible { position: relative; z-index: 2; height: calc(var(--row) - 8px); margin: 4px 0; outline-offset: 0; }
 .mt .d:hover { text-decoration: underline; text-underline-offset: 5px; }
 .mt .wd { display: inline-block; width: 2.3em; font-weight: 500; }
 .mt .d b { display: inline-block; width: 1.25em; text-align: right; }
@@ -165,6 +176,7 @@ details.mnew, .mkey { display: none; }
 .mt .ja i { font-style: normal; }
 .mt .ja small { display: block; font-size: 14px; font-weight: 700; line-height: 1; }
 .mt .new i:not(.vh) { background: var(--gold); color: #101a3a; border-radius: 9px; padding: 2px 8px; }
+.mt .new small { margin-top: 4px; }
 /* One bar behind a Jama’ah time, for as many days as it stays the same. It covers the line between two days. */
 .lane { position: absolute; left: 50%; right: 3px; top: 0; bottom: -1px; background: var(--lane); }
 .lane.s { top: 3px; border-radius: 13px 13px 0 0; }
@@ -182,41 +194,44 @@ details.mnew, .mkey { display: none; }
 /* The row of today reaches a little further out than the others. */
 .mt .now th { border-radius: 14px 0 0 14px; box-shadow: -14px 0 0 var(--now); }
 .mt .now td:last-child { border-radius: 0 14px 14px 0; box-shadow: 14px 0 0 var(--now); }
+/* So the headings have to reach as far, or its ends show beside them while it moves under. */
+.mt thead th:first-child { box-shadow: -14px 0 0 var(--land); }
+.mt thead th:last-child { box-shadow: 14px 0 0 var(--land); }
 @media (hover: hover) {
   .mt .day-row:not(.now):not(.fr):hover td, .mt .day-row:not(.now):not(.fr):hover th { background: var(--hover); }
 }
 .mnote { padding: 20px 0 48px; color: var(--soft); max-width: 80ch; }
 
-/* On phones and small tablets the beginning time stands above the Jama’ah, and both are in the lane.
-   Only on a screen: a sheet of paper is as narrow as a tablet. */
-@media screen and (max-width: 860px) {
+/* On phones, also held sideways, and small tablets the beginning time stands above the Jama’ah, and both are in the
+   lane. Only on a screen: a sheet of paper is as narrow as a tablet. Chrome before 79 has no clamp(), so what keeps the
+   columns apart is also said without it. */
+@media screen and (max-width: 960px) {
   [data-look] { --pad: max(clamp(10px, 2.8vw, 40px), env(safe-area-inset-left), env(safe-area-inset-right)); --row: 66px; --tall: 66px; }
   .mhead { padding-bottom: 50px; }
   .mhead #town { height: 46px; }
   .months { margin: 11px 0 0; padding-inline: calc(var(--pad) - 3px); }
-  .mnew { font-size: 17px; padding: 20px 0 14px; gap: 10px 20px; }
+  .mnew { font-size: 17px; padding: 15px 0 9px; }
+  .mnew > b, .mnew > span { margin: 5px 12px 5px 0; }
   .mnew.wide, .mnew .wide { display: none; }
   details.mnew { display: block; }
-  details.mnew > span { display: block; margin-top: 10px; }
-  .mnew summary { display: flex; align-items: center; min-height: 44px; margin: -8px 0; cursor: pointer; list-style: none; }
-  .mnew summary::-webkit-details-marker { display: none; }
+  details.mnew > span { display: block; margin: 10px 0 0; }
   .mnew summary svg { margin-left: auto; }
-  .mnew[open] summary svg { transform: rotate(180deg); }
-  .mkey { display: flex; gap: 18px; font-size: 16px; padding-bottom: 2px; }
+  .mkey { display: flex; font-size: 16px; padding-bottom: 2px; }
+  .mkey b { margin-left: 18px; }
 
-  .w-d { width: clamp(54px, 14.6vw, 104px); }
-  .w-s { width: clamp(36px, 10.2vw, 90px); }
+  .w-d { width: 14.6vw; width: clamp(54px, 14.6vw, 104px); }
+  .w-s { width: 10.2vw; width: clamp(36px, 10.2vw, 90px); }
   .w-h, .mt .hj { display: none; }
-  .mt thead th { font-size: clamp(12.5px, 3.3vw, 19px); font-weight: 600; padding: 14px 0 12px; }
+  .mt thead th { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; font-size: 12.5px; font-size: clamp(12.5px, 3.3vw, 19px); font-weight: 600; padding: 14px 0 12px; }
   .mt thead th:nth-child(4) { font-weight: 500; color: var(--soft); }
   .mt thead small { display: none; }
-  .mt .c { display: flex; flex-direction: column; justify-content: center; font-size: clamp(15px, 3.9vw, 20px); }
+  .mt .c { display: flex; flex-direction: column; justify-content: center; font-size: 15px; font-size: clamp(15px, 3.9vw, 20px); }
   .mt .be { font-size: .88em; margin-bottom: 5px; color: var(--soft); }
   .mt .one .be { margin: 0; }
   .mt .now .be, .mt .now .d small { color: var(--now-soft); }
   .mt .ja { font-weight: 700; }
   /* Jumu’ah hangs below its time, so that all of a Friday’s times still stand on one line. */
-  .mt .ja small { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); font-size: clamp(11.5px, 3.05vw, 14px); font-weight: 600; }
+  .mt .ja small { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); font-size: 11.5px; font-size: clamp(11.5px, 3.05vw, 14px); font-weight: 600; }
   .mt .fr { --row: 86px; }
   .mt .fr .c, .mt .fr .d { padding-bottom: 12px; }
   .mt .new { align-self: stretch; margin: 0 5px; }
@@ -225,11 +240,15 @@ details.mnew, .mkey { display: none; }
   .lane.s { border-radius: 12px 12px 0 0; }
   .lane.e { border-radius: 0 0 12px 12px; }
   .lane.s.e { border-radius: 12px; }
-  .mt .d { flex-direction: column; align-items: flex-start; justify-content: center; font-size: clamp(15.5px, 4.15vw, 18px); }
+  /* A phone set to larger text would push the number out of this column, under the first lane. The headings, as wide as
+     their columns already, would run into each other. */
+  .mt .d { flex-direction: column; align-items: flex-start; justify-content: center; font-size: 15.5px; font-size: clamp(15.5px, 4.15vw, 18px); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .mt .wd, .mt .d b { width: auto; }
-  .mt .d small { display: block; font-size: clamp(12px, 3.15vw, 14px); font-weight: 500; margin-top: 5px; color: var(--soft); }
+  .mt .d small { display: block; font-size: 12px; font-size: clamp(12px, 3.15vw, 14px); font-weight: 500; margin-top: 5px; color: var(--soft); }
   .mt .now th { border-radius: 9px 0 0 9px; box-shadow: -6px 0 0 var(--now); }
   .mt .now td:last-child { border-radius: 0 9px 9px 0; box-shadow: 6px 0 0 var(--now); }
+  .mt thead th:first-child { box-shadow: -6px 0 0 var(--land); }
+  .mt thead th:last-child { box-shadow: 6px 0 0 var(--land); }
 }
 @media screen and (max-width: 560px) {
   .mtitle { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; }
@@ -327,11 +346,13 @@ details.mnew, .mkey { display: none; }
 @media print {
   @page { size: A4 portrait; margin: 8mm 11mm; }
   [data-look] {
-    --pad: 0px; --land: #fff; --ink: #000; --soft: #333; --rule: #0003; --row: 6.6mm; --tall: 8.2mm;
+    --pad: 0px; --land: #fff; --ink: #000; --soft: #333; --rule: #0003; --row: 6.4mm; --tall: 8mm;
     --lane: #e6edf5; --friday: #eef1f4; --friday-lane: #cfdcea; --now: #fff; --now-lane: #e6edf5; --now-ink: #000; --now-soft: #333;
     color-scheme: light;
   }
-  body { background: #fff; color: #000; font-size: 10.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { background: #fff; color: #000; font-size: 10.5pt; }
+  /* Only here: the dark land of the other pages would be printed too, under black text. */
+  .mbody { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .bar nav, .mnav, .months, .mhead #town, .mkey, details.mnew, .screen, .tw, footer .links { display: none !important; }
   .mhead { background: none; color: #000; padding: 0; }
   .bar { padding: 0; color: #000; }
@@ -340,7 +361,9 @@ details.mnew, .mkey { display: none; }
   .mtitle > div { display: flex; width: 100%; justify-content: space-between; align-items: baseline; }
   .mtitle h1 { font-size: 27pt; font-weight: 400; }
   .mtitle p { font-size: 11pt; margin: 0; }
-  .mnew { padding: 2.5mm 0 1mm; gap: 1mm 5mm; }
+  .mnew { padding: 2mm 0 .5mm; margin-right: -5mm; }
+  .mnew > b, .mnew > span { margin: .5mm 3mm .5mm 0; }
+  .paper { display: flex; }
   .pill { padding: .3mm 1.4mm; border-radius: 1.6mm; }
   .w-d { width: 19mm; }
   .w-h { width: 23mm; }
@@ -358,11 +381,13 @@ details.mnew, .mkey { display: none; }
   .lane.e { bottom: .5mm; border-radius: 0 0 2.4mm 2.4mm; }
   .lane.s.e { border-radius: 2.4mm; }
   /* On paper today is a day like any other. */
-  .mt .now:not(.fr) { --row: 6.6mm; }
+  .mt .now:not(.fr) { --row: 6.4mm; }
   .mt .now th, .mt .now td, .mt .now td:last-child { border-bottom: 1px solid var(--rule); border-radius: 0; box-shadow: none; }
   .mt .now.fr th, .mt .now.fr td { background: var(--friday); }
   .mt .now.fr .lane { background: var(--friday-lane); }
   .mnote { padding: 3mm 0 0; font-size: 9.5pt; max-width: none; }
   footer { border: 0; padding: 2mm 0 0; font-size: 9.5pt; color: #000; }
   footer b { display: none; }
+  .contact a { min-height: 0; }
+  .contact span { padding: 0; }
 }
