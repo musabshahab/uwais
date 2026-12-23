@@ -46,6 +46,16 @@ async function openAt(page: Page, path: string, time: string, serverTime = time)
 
 const words = (page: Page): Promise<string> => page.locator("h1").innerText().then((t) => t.replace(/\s+/g, " "));
 
+const middle = async (what: Locator): Promise<[number, number]> => {
+  const { x, y, width, height } = (await what.boundingBox())!;
+  return [x + width / 2, y + height / 2];
+};
+/** How many pixels apart the middles of two things are. */
+const apart = async (a: Locator, b: Locator): Promise<number> => {
+  const [[ax, ay], [bx, by]] = await Promise.all([middle(a), middle(b)]);
+  return Math.hypot(ax - bx, ay - by);
+};
+
 test("counts down to the Jama’ah, with seconds", async ({ page }) => {
   await openAt(page, "/", "2027-01-14T11:00:00Z");
   expect(await words(page)).toMatch(/^Dhuhr Jama’ah in 1\s?h 44\s?min 5\d\s?s$/);
@@ -212,10 +222,6 @@ test("no two things on a page have the same name", async ({ page }) => {
 // Fingers that landed near the path while scrolling used to move the sun, and the countdown with it.
 test("the sun can’t be moved: the page always shows the present", async ({ page }) => {
   await openAt(page, "/", "2027-01-14T11:00:00Z");
-  const middle = async (what: Locator): Promise<[number, number]> => {
-    const { x, y, width, height } = (await what.boundingBox())!;
-    return [x + width / 2, y + height / 2];
-  };
   const sun = await middle(page.locator("#disc")), asr = await middle(page.locator("#under circle").nth(3));
   for (const from of [sun, asr, await middle(page.getByRole("columnheader", { name: "Asr" }))]) {
     await page.mouse.click(...from);
@@ -330,12 +336,14 @@ test("another day can be looked at, with a way back to today", async ({ page }) 
   await page.getByRole("button", { name: "Day after" }).click();
   expect(await words(page)).toBe("Saturday 16 January");
   await expect(page).toHaveURL(/\?date=2027-01-16$/);
-  // The time of day goes on there too.
-  const sun = async (): Promise<number> => (await page.locator("#disc").boundingBox())!.x, eleven = await sun();
-  await page.clock.fastForward("02:00:00");
-  await expect.poll(sun).toBeGreaterThan(eleven + 100);
+  // The time of day goes on there too: at 12:21, when Dhuhr begins on that day, the sun stands on Dhuhr's dot.
+  const sun = page.locator("#disc"), dhuhr = page.locator("#under circle").nth(2);
+  expect(await apart(sun, dhuhr)).toBeGreaterThan(20);
+  await page.clock.fastForward("01:21:00");
+  await expect(sun).toHaveCSS("opacity", "1");
+  await expect.poll(() => apart(sun, dhuhr)).toBeLessThan(2);
   await back.click();
-  expect(await words(page)).toMatch(/^Asr Jama’ah in 1\s?h /);
+  expect(await words(page)).toMatch(/^Dhuhr Jama’ah in 2\d\s?min /);
   await expect(page).toHaveURL(/\/$/);
   await expect(back).toBeHidden();
 });
