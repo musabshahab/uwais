@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import csv from "../../seed/2027.csv?raw";
+import { yearCsv } from "../../scripts/make-year.ts";
 import { clockChange, makeYear } from "../../scripts/timetable-rules.ts";
 import { plan } from "../../src/shared/check.ts";
 import { hijri } from "../../src/shared/hijri.ts";
@@ -17,6 +18,24 @@ test("the rules give the mosque’s own 2027 back", () => {
 test("the clocks change on the last Sundays of March and October", () => {
   expect([2027, 2028, 2030].flatMap((year) => [clockChange(year, "03"), clockChange(year, "10")].map(toDate)))
     .toEqual(["2027-03-28", "2027-10-31", "2028-03-26", "2028-10-29", "2030-03-31", "2030-10-27"]);
+});
+
+test("a year in which a Jama’ah doesn’t fit is not made", () => {
+  const late = new Map(seed.map((r) => [r.date, r.date.slice(5, 7) === "04" ? { ...r, asr: 18 * 60 + 30 } : r]));
+  expect(() => makeYear(2028, late)).toThrow("Asr Jama’ah doesn’t fit");
+});
+
+test("the file has every day and time of the year, Jumu’ah too", () => {
+  const rows = makeYear(2028, from), { patches, conflicts } = mergeSheets([readSheet({ name: "2028", rows: readCsv(yearCsv(rows)) })]);
+  expect(conflicts).toEqual([]);
+  expect(plan(new Map(), patches)).toMatchObject({ rows, problems: [] });
+  expect(yearCsv(seed)).toBe(csv);
+});
+
+test("29 February is halfway between its neighbours", () => {
+  const [before, leap, after] = ["2028-02-28", "2028-02-29", "2028-03-01"].map((date) => makeYear(2028, from).find((r) => r.date === date)!);
+  expect(leap).toMatchObject({ fajr: 323, sunrise: 417, maghrib: 1062 });
+  expect([before!.sunrise, after!.sunrise]).toEqual([419, 414]);
 });
 
 // 2028 has a 29 February, Ramadan comes twice in 2030, and every weekday is a 1 January at least once.
@@ -50,6 +69,9 @@ describe.each(Array.from({ length: 13 }, (_, n) => 2027 + n))("%i", (year) => {
     // Never 5:00, and nothing between 3:00 and 4:00.
     expect(failing(rows, (r) => r.asr_jamaat! >= 870 && r.asr_jamaat! <= 1140 && r.asr_jamaat !== 1020 && !(r.asr_jamaat! > 900 && r.asr_jamaat! < 960))).toEqual([]);
     expect(failing(rows.filter((r) => r.asr_jamaat === 960), (r) => r.maghrib > 1020)).toEqual([]);
+    // And it moves there as soon as that holds for a whole week.
+    const four = rows.findIndex((r) => r.asr_jamaat === 960), week = rows.slice(four - 7, four);
+    expect(Math.min(...week.map((r) => r.maghrib)), rows[four]!.date).toBeLessThanOrEqual(1020);
     expect(failing(rows, (r) => r.jumuah === (isFriday(toMs(r.date)) ? r.dhuhr_jamaat : null))).toEqual([]);
   });
 

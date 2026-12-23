@@ -15,23 +15,31 @@ import { mergeSheets, readCsv, readSheet } from "../src/shared/sheet.ts";
 import { DAY_MS, FIELDS, LABEL, longDate, time24, toMs, type DayPatch, type DayRow } from "../src/shared/times.ts";
 import { makeYear } from "./timetable-rules.ts";
 
-const [year = "", file = `${year}.csv`] = process.argv.slice(2);
-if (!/^20\d\d$/.test(year)) {
-  console.error("Which year? For example: npm run make-year -- 2028 2028.csv");
-  process.exit(1);
-}
-const source = await readFile(fileURLToPath(new URL("../seed/2027.csv", import.meta.url)), "utf8");
-const from = new Map(plan(new Map(), mergeSheets([readSheet({ name: "2027", rows: readCsv(source) })]).patches).rows.map((r) => [r.date, r]));
-const rows = makeYear(Number(year), from);
-
 const HEAD = ["date", ...FIELDS.map((f) => (f === "jumuah" ? "jumuah jamaat" : f.replace("_", " ")))];
 const cells = (r: DayRow): string[] => [r.date.split("-").reverse().join("/"), ...FIELDS.map((f) => (r[f] == null ? "" : time24(r[f])))];
-await writeFile(file, [HEAD, ...rows.map(cells)].map((line) => line.join(",") + "\n").join(""));
 
-console.log(`${file}: ${rows.length} days.`);
-const fasts = (ms: number): boolean => hijri(ms).month === "Ramadan", ramadan = rows.map((r) => toMs(r.date)).filter(fasts);
-const edges = ramadan.flatMap((ms) => [...(fasts(ms - DAY_MS) ? [] : [`starts on ${longDate(ms)}`]), ...(fasts(ms + DAY_MS) ? [] : [`ends on ${longDate(ms)}`])]);
-if (edges.length) console.log(`Ramadan ${edges.join(", ")}. Check this against the moon.`);
-const patches: DayPatch[] = rows.map(({ jumuah, ...row }) => ({ ...row, ...(jumuah != null && { jumuah }) }) as DayPatch);
-const { problems } = plan(new Map(), patches);
-for (const p of problems) console.log(`Worth a look: ${p.date}, ${LABEL[p.field]}: ${p.text}`);
+/** The days as the admin page reads them. */
+export const yearCsv = (rows: readonly DayRow[]): string => [HEAD, ...rows.map(cells)].map((line) => line.join(",") + "\n").join("");
+
+async function main(year = "", file = `${year}.csv`): Promise<void> {
+  if (!/^20\d\d$/.test(year)) throw new Error("Which year? For example: npm run make-year -- 2028 2028.csv");
+  const source = await readFile(fileURLToPath(new URL("../seed/2027.csv", import.meta.url)), "utf8");
+  const from = new Map(plan(new Map(), mergeSheets([readSheet({ name: "2027", rows: readCsv(source) })]).patches).rows.map((r) => [r.date, r]));
+  const rows = makeYear(Number(year), from);
+  await writeFile(file, yearCsv(rows));
+
+  console.log(`${file}: ${rows.length} days.`);
+  const fasts = (ms: number): boolean => hijri(ms).month === "Ramadan", ramadan = rows.map((r) => toMs(r.date)).filter(fasts);
+  const edges = ramadan.flatMap((ms) => [...(fasts(ms - DAY_MS) ? [] : [`starts on ${longDate(ms)}`]), ...(fasts(ms + DAY_MS) ? [] : [`ends on ${longDate(ms)}`])]);
+  if (edges.length) console.log(`Ramadan ${edges.join(", ")}. Check this against the moon.`);
+  const patches: DayPatch[] = rows.map(({ jumuah, ...row }) => ({ ...row, ...(jumuah != null && { jumuah }) }) as DayPatch);
+  const { problems } = plan(new Map(), patches);
+  for (const p of problems) console.log(`Worth a look: ${p.date}, ${LABEL[p.field]}: ${p.text}`);
+}
+
+if (import.meta.main) {
+  await main(...process.argv.slice(2)).catch((error: Error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
