@@ -11,13 +11,19 @@ const asked = (): string | null => new URLSearchParams(location.search).get("mon
 
 let today = live.clock().day;
 let month = pickMonth(live.table, asked(), today);
+/** Whether the list of new times is open. It stays as it is when another month or a changed time is shown. */
+let open = false;
+const news = (): HTMLDetailsElement | null => document.querySelector("details.mnew");
 
 function show(): void {
+  open = news()?.open ?? open;
   today = live.clock().day;
   const { table } = live, shift = live.payload.site.hijriShift, { title, note } = monthHead(table, month, shift);
   setText($("mname"), title);
   setText($("msub"), note);
   setHtml($("mbody"), monthBody(table, month, today, shift));
+  const list = news();
+  if (list) list.open = open;
   // Always ready, because the browser’s own menu prints too, not only the button.
   setHtml($("paper"), paper(table, month, live.payload.site, location.host));
   document.title = `${title} timetable, ${live.payload.site.name}`;
