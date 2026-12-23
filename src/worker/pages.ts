@@ -126,12 +126,15 @@ ${tv ? "" : `<div class="step"><button type="button" id="before" data-s="‹" ar
 
 /* ---------- Today ---------- */
 
+const TV = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="12.5" rx="2"/><path d="M8.5 20.5h7"/></svg>`;
+const PHONE = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="2" width="13" height="20" rx="2.8"/><path d="M12 6.3V14M8.9 11.1l3.1 3.1 3.1-3.1M10.2 18.3h3.6"/></svg>`;
+
 function foot(site: Site): string {
   const phone = site.phone && `<a href="tel:${escape(site.phone.replace(/[^+\d]/g, ""))}">${escape(site.phone)}</a>`;
   const email = site.email && `<a href="mailto:${escape(site.email)}">${escape(site.email)}</a>`;
   const contact = [site.address && `<span>${escape(site.address)}</span>`, phone, email].filter(Boolean).join("");
   return `<div><b>${escape(site.name)}</b>${contact ? `<p class="contact">${contact}</p>` : ""}</div>
-<div class="links"><a href="/tv">TV screen</a><button type="button" id="install" hidden>Install the app</button><p id="install-ios" hidden>To keep this on your phone, tap Share, then Add to Home Screen.</p></div>`;
+<div class="links"><a href="/tv" aria-label="TV screen" title="TV screen">${TV}</a><button type="button" id="install" aria-label="Install the app" title="Install the app" hidden>${PHONE}</button></div>`;
 }
 
 const summary = (day: Day): string =>
