@@ -6,6 +6,9 @@ export function dice(seed: number): () => number {
   return () => (n = (n * 16807) % 2147483647) / 2147483647;
 }
 
+/** A slender tree from the ground up and back, 76 high. A round crown on a trunk would look like a head. */
+const CYPRESS = "l.3 -7c-5.5 -2 -7.5 -12 -6.1 -26c1.6 -17 4.8 -30 8.2 -43c2.6 14 5.8 26 7.2 42c1.2 15 -.8 25 -6.3 27l.3 7Z";
+
 export function town(): string {
   const roll = dice(7);
   const hills = "M0 160V100C200 70 340 92 540 98S880 58 1100 72s360 40 580 22 360-30 520-8V160Z";
@@ -32,11 +35,11 @@ export function town(): string {
   street(-10, 930);
   street(1290, 2220);
 
-  const tree = (x: number, s: number): void => {
-    near += `M${x - 1.5} 160L${x - 1} ${160 - 34 * s}h2l.5 ${34 * s}Z`;
-    near += `M${x} ${160 - 78 * s}c${17 * s} 0 ${23 * s} ${16 * s} ${19 * s} ${30 * s}c${-3 * s} ${13 * s} ${-12 * s} ${17 * s} ${-19 * s} ${17 * s}s${-16 * s} ${-4 * s} ${-19 * s} ${-17 * s}c${-4 * s} ${-14 * s} ${2 * s} ${-30 * s} ${19 * s} ${-30 * s}Z`;
+  const cypress = (x: number, s: number): void => {
+    near += `M${x - 1.8 * s} 160` + CYPRESS.replace(/-?[\d.]+/g, (n) => (Number(n) * s).toFixed(2));
   };
-  for (const [x, size] of [[990, 0.8], [1262, 0.92], [352, 0.8], [1530, 0.85], [1880, 0.8]] as const) tree(x, size);
+  // In the gaps between the houses, and on both sides of the masjid. In front of a house or behind one they would only be a bump.
+  for (const [x, size] of [[633, 0.72], [1003, 0.86], [1245, 0.74], [1265, 0.94], [1616, 0.76]] as const) cypress(x, size);
 
   const masjid =
     "M838 160V108H1012V160Z M834 108h182v-6H834Z" + // the hall
