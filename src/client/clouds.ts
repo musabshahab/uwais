@@ -1,6 +1,7 @@
 /** Paints the sky, its glow and slow clouds with WebGL. Without WebGL the page keeps its plain gradient. */
 
 import type { Rgb, Stops } from "../shared/sky.ts";
+import { dice } from "./town.ts";
 
 export interface SkyFrame {
   stops: Stops;
@@ -18,10 +19,31 @@ export interface SkyFrame {
   shade: Rgb;
 }
 
+/** How many cells the clouds' grid has each way before it repeats. */
+const CELLS = 256;
+
+/**
+ * The chance the clouds are made of: a number on every corner of a grid, blended in between. For each cell, its four
+ * corners. The shader must look these up and never work them out itself. Graphics chips round differently, some even
+ * between one cell and the next, and then the two cells don't meet and a straight edge drifts across the sky.
+ */
+export function corners(): Uint8Array {
+  // These numbers put some clouds over every screen as the page opens. Others can leave a wide one almost bare.
+  const roll = dice(1164), at = Uint8Array.from({ length: CELLS * CELLS }, () => Math.floor(roll() * 256));
+  const cells = new Uint8Array(CELLS * CELLS * 4);
+  for (let y = 0, i = 0; y < CELLS; y++) {
+    for (let x = 0; x < CELLS; x++) {
+      const right = (x + 1) % CELLS, below = ((y + 1) % CELLS) * CELLS;
+      for (const corner of [y * CELLS + x, y * CELLS + right, below + x, below + right]) cells[i++] = at[corner]!;
+    }
+  }
+  return cells;
+}
+
 const VERTEX = "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}";
-const FRAGMENT = `precision highp float;uniform vec2 R,Q;uniform vec3 C[5];uniform float P[5];uniform vec3 G,L,B;uniform float I,H,T,W;
-float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+const FRAGMENT = `precision highp float;uniform vec2 R,Q;uniform vec3 C[5];uniform float P[5];uniform vec3 G,L,B;uniform float I,H,T,W;uniform sampler2D N;
+vec4 h(vec2 i){return texture2D(N,fract((i+.5)/${CELLS}.));}
+float n(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);vec4 c=h(i);return mix(mix(c.r,c.g,f.x),mix(c.b,c.a,f.x),f.y);}
 float f(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n(p);p=p*2.03+17.1;a*=.5;}return s;}
 void main(){vec2 p=vec2(gl_FragCoord.x,R.y-gl_FragCoord.y);float v=p.y/R.y;vec3 c=C[0];
 for(int i=1;i<5;i++)c=mix(c,C[i],smoothstep(P[i-1],P[i],v));
@@ -31,7 +53,7 @@ c=mix(c,mix(B,L,smoothstep(-.12,.2,a-b+.06)),m*.72);
 vec2 z=(p-Q)/R.y;float d=length(z);
 float g=I*(.55*exp(-d*9.)+.42*exp(-d*3.4)*smoothstep(P[1]-.1,P[1]+.25,v))+H*exp(-abs(z.x)*1.7)*exp(-(1.-v)*5.5);
 c=1.-(1.-c)*(1.-G*clamp(g,0.,1.));
-c+=(h(p+fract(T))-.5)/160.;gl_FragColor=vec4(c,1.);}`;
+c+=(h(floor(p)).r-.5)/160.;gl_FragColor=vec4(c,1.);}`;
 
 const NAMES = ["R", "Q", "C", "P", "G", "L", "B", "I", "H", "T", "W"] as const;
 
@@ -83,6 +105,11 @@ export class Clouds {
       const a = gl.getAttribLocation(program, "a");
       gl.enableVertexAttribArray(a);
       gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, CELLS, CELLS, 0, gl.RGBA, gl.UNSIGNED_BYTE, corners());
+      // The numbers as they are: the shader does the blending.
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       for (const name of NAMES) this.at[name] = gl.getUniformLocation(program, name);
       this.gl = gl;
       this.canvas.style.visibility = "";
@@ -119,8 +146,7 @@ export class Clouds {
     gl.uniform3fv(at.B, unit(f.shade));
     gl.uniform1f(at.I, f.sun);
     gl.uniform1f(at.H, f.horizon);
-    // There and back again, because the shader's sums lose their detail far from zero: after a month of drifting
-    // one way the clouds on a TV would be a flat stripe.
+    // There and back again, because the shader's sums lose their detail far from zero, and a TV drifts for months.
     gl.uniform1f(at.T, Math.abs((this.drift % 600) - 300));
     gl.uniform1f(at.W, f.cloud);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

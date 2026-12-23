@@ -248,6 +248,48 @@ test("the sky stands still for someone who asked for less motion", async ({ page
   await expect(page.locator("#twinkle")).toBeHidden();
 });
 
+/**
+ * The sharpest straight edge from top to bottom in the sky, and the most that any spot changed since the last look, in
+ * levels of brightness from 0 to 255.
+ */
+const lookAtClouds = (page: Page): Promise<{ edge: number; moved: number }> => page.evaluate(() => {
+  const { width: w, height: h } = document.querySelector<HTMLCanvasElement>("#gl")!, copy = Object.assign(document.createElement("canvas"), { width: w, height: h });
+  const pen = copy.getContext("2d")!, kept = window as unknown as { sky?: Float32Array };
+  pen.drawImage(document.querySelector<HTMLCanvasElement>("#gl")!, 0, 0);
+  const { data } = pen.getImageData(0, 0, w, h), sky = Float32Array.from({ length: w * h }, (_, i) => (data[i * 4]! + data[i * 4 + 1]! + data[i * 4 + 2]!) / 3), before = kept.sky;
+  kept.sky = sky;
+  let edge = 0;
+  for (let x = 2; x < w - 3; x++) {
+    for (let top = 0; top + 20 <= h; top += 10) {
+      let step = 0;
+      // From one pixel to the next, less what the slope on either side explains.
+      for (let i = top * w + x; i < (top + 20) * w; i += w) step += sky[i + 1]! - sky[i]! - (sky[i + 3]! - sky[i + 1]! + sky[i]! - sky[i - 2]!) / 4;
+      edge = Math.max(edge, Math.abs(step) / 20);
+    }
+  }
+  return { edge, moved: before ? sky.reduce((most, v, i) => Math.max(most, Math.abs(v - before[i]!)), 0) : 0 };
+});
+
+for (const path of ["/", "/tv"]) {
+  test(`clouds without straight edges drift over ${path}`, async ({ page }) => {
+    // Lets the test read what was painted.
+    await page.addInitScript(() => {
+      const real = HTMLCanvasElement.prototype.getContext as (kind: string, options?: object) => RenderingContext | null;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, options?: object) {
+        return real.call(this, kind, { ...options, preserveDrawingBuffer: true });
+      } as typeof HTMLCanvasElement.prototype.getContext;
+    });
+    await openAt(page, path, "2027-01-14T11:00:00Z");
+    // Without a sky from the graphics chip the page shows a plain gradient, and nothing says so.
+    await expect(page.locator("#gl")).toBeVisible();
+    expect((await lookAtClouds(page)).edge).toBeLessThan(2);
+    for (let second = 0; second < 20; second++) await page.clock.fastForward(1000);
+    const { edge, moved } = await lookAtClouds(page);
+    expect(edge).toBeLessThan(2);
+    expect(moved).toBeGreaterThan(8);
+  });
+}
+
 test("nothing passes through the TV’s sky", async ({ page }) => {
   await openAt(page, "/tv", "2027-01-14T21:30:00Z");
   await expect(page.locator("#sky canvas")).toHaveCount(2);
@@ -380,7 +422,9 @@ test("the month is light while the sun is up, and dark from Maghrib", async ({ p
   await openAt(page, "/timetable", "2027-01-15T08:18:30Z");
   const html = page.locator("html"), paper = (): Promise<string> => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   await expect(html).toHaveAttribute("data-look", "night");
-  const dark = await paper();
+  // The server goes by the real time. By day it sends a light page, which then takes a moment to turn dark.
+  const dark = "rgb(9, 15, 39)";
+  await expect.poll(paper).toBe(dark);
   await page.clock.fastForward(60_000);
   await expect(html).toHaveAttribute("data-look", "day");
   await expect.poll(paper).not.toBe(dark);
