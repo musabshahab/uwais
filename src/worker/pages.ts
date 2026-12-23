@@ -17,6 +17,8 @@ interface C {
 interface Fill {
   title: string;
   description: string;
+  /** What a shared link says, when that isn’t the title and description. Chats keep it for good, so it can’t hold today’s times. */
+  shared?: { title: string; description: string };
   main: string;
   footer?: string;
   /** Style for the root element: the colours of this moment, so the page never flashes. */
@@ -31,15 +33,17 @@ interface Fill {
 async function send(c: C, file: string, fill: Fill): Promise<Response> {
   const shell = await c.env.ASSETS.fetch(new URL(file, c.req.url));
   if (!shell.ok) throw new Error(`The page file ${file} is missing from the build (${shell.status})`);
-  const title = escape(fill.title), description = escape(fill.description);
-  const { origin, pathname } = new URL(c.req.url);
+  const { title, description } = fill.shared ?? fill;
+  const { origin, pathname } = new URL(c.req.url), address = `${origin}${escape(pathname)}`;
   const rewriter = new HTMLRewriter()
     .on("title", { element: (e) => void e.setInnerContent(fill.title) })
     .on("head", {
       element: (e) => void e.append(
-        `<meta name="description" content="${description}"><link rel="canonical" href="${origin}${escape(pathname)}">` +
-        `<meta property="og:title" content="${title}"><meta property="og:description" content="${description}">` +
-        `<meta property="og:type" content="website"><meta property="og:image" content="${origin}/icons/share.png">` +
+        `<meta name="description" content="${escape(fill.description)}"><link rel="canonical" href="${address}">` +
+        `<meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}">` +
+        `<meta property="og:type" content="website"><meta property="og:image" content="${origin}/icons/link-preview.png">` +
+        // WhatsApp asks for this. The month page goes without, or Facebook would show this month for every other one.
+        (fill.shared ? `<meta property="og:url" content="${address}">` : "") +
         `<meta name="twitter:card" content="summary_large_image">`, { html: true }),
     })
     .on("main", { element: (e) => void e.setInnerContent(fill.main, { html: true }) })
@@ -148,6 +152,7 @@ export async function todayPage(c: C): Promise<Response> {
   return send(c, "/", {
     title: `${payload.site.name}: prayer times today`,
     description: `Jama’ah times for ${summary(today)}`,
+    shared: { title: payload.site.name, description: "Daily prayer and Jama’ah times, live on your phone." },
     style: paletteStyle(m),
     main: `${scene(m, false)}<div id="below">${belowTheSky(m.table, payload.notices, today.ms)}</div>`,
     footer: foot(payload.site),

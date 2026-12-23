@@ -188,6 +188,17 @@ test("every page but the TV has the name at the top, and only Today has the logo
   }
 });
 
+test("the picture of a shared link is there, and WhatsApp takes it", async ({ request }) => {
+  for (const path of ["/", "/timetable", "/tv"]) {
+    const html = await (await request.get(path)).text();
+    const picture = await request.get(/<meta property="og:image" content="(.*?)">/.exec(html)![1]!), file = await picture.body();
+    expect(picture.headers()["content-type"]).toBe("image/png");
+    // Its limit is 600 KB: developers.facebook.com/documentation/business-messaging/whatsapp/link-previews
+    expect(file.length).toBeLessThan(600_000);
+    expect([file.readUInt32BE(16), file.readUInt32BE(20)]).toEqual([1200, 630]);
+  }
+});
+
 test("no two things on a page have the same name", async ({ page }) => {
   for (const path of ["/", "/timetable", "/tv", "/admin"]) {
     await page.goto(path);
