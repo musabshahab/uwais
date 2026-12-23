@@ -75,21 +75,26 @@ export function makeYear(year: number, from: ReadonlyMap<string, DayRow>): DayRo
 
 function fajrTimes(days: Day[], weeks: Day[][]): Map<number, Minutes> {
   const earliest = least(days, "sunrise"), turn = days.find((d) => d.sunrise === earliest)!.ms, out = new Map<number, Minutes>();
-  let time = FAJR.latest, towardsWinter = false;
+  let time = FAJR.latest, towards: "summer" | "earliest" | "later" | "winter" = "summer";
   for (const week of weeks) {
     if (week[0]!.ramadan) {
       for (const day of week) out.set(day.ms, day.fajr + FAJR.ramadan);
       continue;
     }
-    const bySunrise = down(least(week, "sunrise") - FAJR.beforeSunrise), begins = most(week, "fajr");
-    if (week[0]!.ms <= turn) time = Math.min(FAJR.latest, bySunrise);
-    else if (!towardsWinter) {
-      // Sunrise has stopped getting earlier, and Fajr still goes on to 3:00. It stays there until that is too early.
-      time = Math.max(FAJR.earliest, time - QUARTER);
-      towardsWinter = time < begins + GAP;
+    const bySunrise = down(least(week, "sunrise") - FAJR.beforeSunrise);
+    if (towards === "summer") {
+      if (week[0]!.ms <= turn) time = Math.min(FAJR.latest, bySunrise);
+      else towards = "earliest";
     }
-    // As late as sunrise allows, up to 6:00. That stays until it is too close to the beginning, which it then follows up to 7:00.
-    if (towardsWinter) time = Math.min(FAJR.latest, Math.max(Math.min(FAJR.autumn, bySunrise), up(begins + FAJR.autumnGap)));
+    // Sunrise has stopped getting earlier, and Fajr still goes on to 3:00, a quarter of an hour every Friday.
+    if (towards === "earliest" && time > FAJR.earliest) time = Math.max(FAJR.earliest, time - QUARTER);
+    else if (towards !== "summer") {
+      // As late as sunrise allows, up to 6:00. That stays until it is too close to the beginning, which it then follows up to 7:00.
+      const wanted = Math.min(FAJR.latest, Math.max(Math.min(FAJR.autumn, bySunrise), up(most(week, "fajr") + FAJR.autumnGap)));
+      // From 3:00 it gets there by a quarter of an hour every Friday too: 3:15, 3:30 and so on.
+      time = towards === "winter" ? wanted : Math.min(time + QUARTER, wanted);
+      towards = time === wanted ? "winter" : "later";
+    }
     for (const day of week) out.set(day.ms, time);
   }
   return out;

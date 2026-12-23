@@ -53,6 +53,16 @@ describe.each(Array.from({ length: 13 }, (_, n) => 2027 + n))("%i", (year) => {
     expect(failing(rows, (r) => r.jumuah === (isFriday(toMs(r.date)) ? r.dhuhr_jamaat : null))).toEqual([]);
   });
 
+  test("brings Fajr back from 3:00 by a quarter of an hour every Friday, until it is as late as sunrise allows", () => {
+    // From the last day at 3:00 to the end of August, before the hold at 6:00.
+    const back = rows.slice(rows.findLastIndex((r) => r.fajr_jamaat === 180) + 1).filter((r) => r.date < `${year}-09-01`);
+    const steps = back.map((r) => [r.date, r.fajr_jamaat! - by.get(addDays(r.date, -1))!.fajr_jamaat!] as const).filter(([, step]) => step);
+    expect(steps.slice(0, 2).map(([, step]) => step)).toEqual([15, 15]);
+    expect(steps.filter(([date, step]) => step !== 15 || !isFriday(toMs(date)))).toEqual([]);
+    // No more than two quarters before it could be: a week holds one, and its first or last day decides.
+    expect(failing(back.filter((r) => r.date > `${year}-07-25`), (r) => r.sunrise - r.fajr_jamaat! < 75)).toEqual([]);
+  });
+
   test("reaches every limit", () => {
     const span = (f: Field, days = rows): number[] => [Math.min(...days.map((r) => r[f]!)), Math.max(...days.map((r) => r[f]!))];
     expect(span("fajr_jamaat", plain)).toEqual([180, 420]);
