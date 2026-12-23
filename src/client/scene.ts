@@ -5,6 +5,7 @@ import { Warp } from "../shared/path.ts";
 import { clamp, colourAt, gradient, hex, mix, paletteAt, rgb } from "../shared/sky.ts";
 import { sunOf } from "../shared/sun.ts";
 import { DAY_MS, time12, type Minutes } from "../shared/times.ts";
+import type { Alive } from "./alive.ts";
 import { Clouds, type SkyFrame } from "./clouds.ts";
 import { $ } from "./dom.ts";
 import { dice, town } from "./town.ts";
@@ -21,6 +22,8 @@ interface Shape {
   strip: number;
   /** How far down the words reach, as a share of the sky. The sky stays dark behind them. */
   words: number;
+  /** How high the town stands, to the tip of the minaret. */
+  town: number;
   /** How far the roofs of the town stand above the land. */
   roofs: number;
   /** Greatest height of the path. */
@@ -51,9 +54,12 @@ export class Scene {
   private moonDay = NaN;
 
   private tv: boolean;
+  /** What passes through the sky. Not on the TV, where people pray in front of it. */
+  private alive: Alive | null;
 
-  constructor(tv: boolean) {
+  constructor(tv: boolean, alive: Alive | null = null) {
     this.tv = tv;
+    this.alive = alive;
     this.clouds = new Clouds($<HTMLCanvasElement>("gl"), tv ? 640 : 1000);
     $("town").innerHTML = town();
   }
@@ -78,6 +84,7 @@ export class Scene {
       }),
       strip,
       words: clamp(text / h, 0.4, 0.86),
+      town: townHeight,
       roofs: townHeight * 0.45,
       // On a wide TV the words stand to either side, so the path may rise a little between them.
       // The sun must stay clear of them too, and is larger on a TV.
@@ -175,6 +182,7 @@ export class Scene {
     };
     $("sky").style.background = gradient(this.sky.stops, this.sky.at);
     this.paint();
+    this.alive?.see(s.w, s.h, s.town, p, new Date(day.ms).getUTCMonth());
   }
 
   /** The time beside the sun, moved below it when it would cover any words. */
@@ -218,7 +226,7 @@ export class Scene {
     const step = (t: number): void => {
       requestAnimationFrame(step);
       if (document.hidden || this.covered || t - last < 1000 / framesPerSecond || scrollY > (this.shape?.h ?? 0)) return;
-      this.clouds.move(Math.min(1, (t - last) / 1000));
+      this.clouds.move(Math.min(1, (t - last) / 1000) * (this.alive ? 2 : 1));
       last = t;
       this.paint();
     };

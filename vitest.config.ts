@@ -15,7 +15,7 @@ export default defineConfig({
     projects: [
       {
         define,
-        test: { name: "unit", environment: "node", include: ["test/unit/**/*.test.ts"] },
+        test: { name: "unit", environment: "node", include: ["test/{unit,client}/**/*.test.ts"] },
       },
       {
         define,
