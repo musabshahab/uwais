@@ -28,11 +28,13 @@ const table = new Timetable({ days: rows.map(pack) });
 let drawn: [x: number, y: number][] = [];
 
 function pen(): CanvasRenderingContext2D {
-  let inside = false;
+  let inside = false, place: [x: number, y: number] = [0, 0];
   const at = (x: number, y: number): unknown => inside || drawn.push([x, y]);
   // Birds and planes are moved into place first, and then drawn around that place.
   const does: Record<string, unknown> = {
     moveTo: at, lineTo: at, transform: (_a: number, _b: number, _c: number, _d: number, x: number, y: number) => (at(x, y), (inside = true)), restore: () => (inside = false),
+    // A starling is a picture, put down around its own place.
+    setTransform: (_a: number, _b: number, _c: number, _d: number, x: number, y: number) => (place = [x, y]), drawImage: () => at(...place),
     createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
   };
   return new Proxy(does, { get: (all, key: string) => all[key] ?? (() => {}), set: () => true }) as unknown as CanvasRenderingContext2D;
@@ -46,6 +48,8 @@ function page(words: Box[]): { document: Document & { hidden: boolean }; canvas:
   const document = {
     hidden: false,
     addEventListener: (_: string, f: () => void) => heard.push(f),
+    // The sheet with the starlings' pictures. What is drawn there is not in the sky yet.
+    createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) }),
     querySelectorAll: () => words.map((box) => ({ box, matches: () => false })),
     createRange: () => ({ selectNodeContents(e: { box: Box }) { this.box = e.box; }, box: [0, 0, 0, 0] as Box, getBoundingClientRect() { return rect(this.box); } }),
   } as unknown as Document & { hidden: boolean };
@@ -161,6 +165,17 @@ test("going to another day keeps what passes, unless it is suddenly night there"
   see("2027-01-14", 1200);
   expect(there()).toEqual([]);
   expect(wait(0.1, there)[0]).toMatchObject({ what: "Star" });
+});
+
+test("zooming in the browser starts again at the new scale, although the canvas keeps its size", () => {
+  const { alive, canvas, there } = visit(...NOON, "a computer"), { w, h, town } = SCREENS["a computer"]!, wide = canvas.width, scale = vi.fn();
+  alive.send("plane");
+  alive["c"] = { setTransform: scale } as unknown as CanvasRenderingContext2D;
+  vi.stubGlobal("devicePixelRatio", 2);
+  alive.see(w / 2, h / 2, town, paletteAt(table.day(toMs(NOON[0])), NOON[1], true), 0);
+  expect(canvas.width).toBe(wide);
+  expect(scale).toHaveBeenCalledWith(2, 0, 0, 2, 0, 0);
+  expect(there()).toEqual([]);
 });
 
 test("there is something to see at every minute of the year’s shortest and longest days", () => {
