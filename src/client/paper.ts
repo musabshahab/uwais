@@ -21,7 +21,7 @@ const WIDE = 210;
 /** A hair less than A4, because a browser that rounds up would start a second page. */
 const HIGH = 296.8;
 /** Under the notes 14 mm stay empty, because many inkjet printers can’t reach the last 13. */
-const HEADING = 14, FOOT_LINE = 4.65, FOOT_EDGES = 14 + 4.6, CLOCKS = 5.6;
+const HEADING = 14, FOOT_LINE = 4.65, TIGHT_LINE = 3.8, FOOT_EDGES = 14 + 4.6, CLOCKS = 5.6;
 /** How much taller a Friday is, for the word under its time. */
 const FRIDAY = 3.4;
 /** The rows take what the picture leaves. Only a month with few days, such as the timetable's first, leaves more to the picture. */
@@ -179,14 +179,15 @@ export function paper(table: Timetable, month: number, site: Site, host: string)
   const right = [site.address, ...(beside.length > LETTERS ? contact : [beside]), host].filter(Boolean);
   const lines = Math.max(left.length, right.reduce((sum, text) => sum + linesOf(text), 0));
 
-  const foot = FOOT_EDGES + lines * FOOT_LINE;
+  // The browser can't make the rows of a full month low enough for more lines than this, so the lines are lower instead.
+  const tight = lines > 7, foot = FOOT_EDGES + lines * (tight ? TIGHT_LINE : FOOT_LINE);
   const rest = HIGH - HEADING - foot - days.filter(isJumuah).length * FRIDAY - (days.some((_, n) => clocks(days, n)) ? CLOCKS : 0);
   const row = Math.min(TALLEST, (rest - PICTURE) / days.length), head = rest - row * days.length;
   // The browser adds no address and no date where the paper has no margin. Only with a sheet: without one, the page itself is printed.
   return `<style>@page{size:A4 portrait;margin:0}</style><div class="sheet${head > 80 ? " p-few" : ""}" style="--row:${row.toFixed(3)}mm;--fri:${(row + FRIDAY).toFixed(3)}mm">
 <div class="p-head" style="height:${head.toFixed(2)}mm">${picture(days, head, title.length > 11)}
 <p class="p-month"><b>${name}</b> ${year}</p><p class="p-hijri">${note.replace(" and ", " and<br>")}</p>
-<p class="p-name">${escape(site.name)}<img src="/logo.svg" alt=""></p></div>
+<p class="p-name${site.name.length >= 40 ? " p-long" : ""}">${escape(site.name)}<img src="/logo.svg" alt=""></p></div>
 ${times(table, days, site.hijriShift)}
-<div class="p-foot"><p>${left.join("<br>")}</p><p>${right.map(escape).join("<br>")}</p></div></div>`;
+<div class="p-foot${tight ? " p-tight" : ""}"><p>${left.join("<br>")}</p><p>${right.map(escape).join("<br>")}</p></div></div>`;
 }
