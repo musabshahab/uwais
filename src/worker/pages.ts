@@ -123,7 +123,7 @@ ${tv ? `<p class="clock" id="clock">${clock}</p>` : ""}
 <svg id="moon" viewBox="-32 -32 64 64" role="img" aria-label="Tonight’s moon"></svg>
 ${tv ? "" : `<div class="step"><button type="button" id="before" data-s="‹" aria-label="Day before">Day before</button><button type="button" id="after" data-s="›" aria-label="Day after">Day after</button></div>`}</div>
 </div>
-<div class="arc" id="arc"><div id="ring"></div>${tv ? "" : `<div id="at"></div>`}</div>
+<div class="arc" id="arc"><div id="ring"></div></div>
 <div class="land" id="land"><div id="pillar" hidden></div>${timesTable(m.day, m.next)}${tv ? `<p class="ticker" id="ticker"></p>` : ""}</div>
 <svg id="under" aria-hidden="true"></svg>
 </section>`;
