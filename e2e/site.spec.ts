@@ -135,14 +135,15 @@ test("a TV that starts before the internet does asks again soon", async ({ page 
   await expect(page.locator("#clock")).toHaveText("4:05pm");
 });
 
-/** What the line along the bottom of the TV says in turn. Each has to fit, and none may push the times up. */
+/** What the line along the bottom of the TV says in turn. Each has to fit on the screen, and none may push the times up. */
 async function tickerLines(page: Page, turns: number): Promise<string> {
-  const ticker = page.locator("#ticker"), top = (await ticker.boundingBox())!.y, seen = new Set<string>();
+  const ticker = page.locator("#ticker"), { y, height } = (await ticker.boundingBox())!, seen = new Set<string>();
+  expect(y + height).toBeLessThan(page.viewportSize()!.height);
   for (let n = 0; n < turns; n++) {
     const line = await ticker.innerText();
     seen.add(line);
     expect(await ticker.evaluate((e) => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight), line).toBe(true);
-    expect((await ticker.boundingBox())!.y, line).toBe(top);
+    expect(await ticker.boundingBox(), line).toMatchObject({ y, height });
     // One line fades out before the next is written.
     for (const wait of [11_000, 1000]) await page.clock.fastForward(wait);
   }
@@ -167,7 +168,8 @@ test("Today says of a Fajr that moves with the sun that its new time doesn’t s
   await expect(page.locator(".changes small")).toHaveCount(1);
 });
 
-for (const [width, height] of [[1920, 1080], [1280, 720], [1080, 1920]] as const) {
+// The last one is a tablet held upright, which has no room for the two rows of an upright TV.
+for (const [width, height] of [[1920, 1080], [1280, 720], [1080, 1920], [810, 1010]] as const) {
   test(`every line along the bottom of a ${width} by ${height} TV fits`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     // The clocks change that week, so every jamaat does.
@@ -180,21 +182,25 @@ for (const [width, height] of [[1920, 1080], [1280, 720], [1080, 1920]] as const
     timetable = fajrInRamadan(timetable);
     await page.setViewportSize({ width, height });
     await openAt(page, "/tv", "2027-02-07T11:00:00Z");
-    expect(await tickerLines(page, 6)).toContain("From Monday 8 February: Fajr Jama’ah 6:26 am and then changing daily");
+    const all = await tickerLines(page, 6);
+    // In one piece on a TV, and in two on the tablet.
+    expect(width === 810 ? all.replace("and; From Monday 8 February: then", "and then") : all).toContain("From Monday 8 February: Fajr Jama’ah 6:26 am and then changing daily");
   });
 
-  test(`an announcement as long as it can be fits on a ${width} by ${height} TV in pieces, also when it starts like a line of new times`, async ({ page }) => {
+  test(`announcements as long as they can be fit on a ${width} by ${height} TV in pieces, also when they start like a line of new times`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await openAt(page, "/tv", "2027-02-02T11:00:00Z");
-    const tv = "From Monday 1 March: Quran classes for children aged 5 to 12 will be held in the main hall every weekday straight after Asr until Maghrib";
+    const notices = [
+      "From Monday 1 March: Quran classes for children aged 5 to 12 will be held in the main hall every weekday straight after Asr until Maghrib",
+      "From Friday 5 March we collect food for families in need. Please bring to the office before Asr: tins, rice, oil, dried fruit and toiletries",
+    ].map((tv, id) => ({ id, label: "", title: "News", body: "", tv, sky: "day", from: null, until: null }));
     await page.unroute("**/api/times*");
     await page.route("**/api/times*", (route) => answer(route, async ({ version }) => ({
-      version: version + 1, days: timetable, now: await page.evaluate(() => Date.now()),
-      notices: [{ id: 1, label: "", title: "Classes", body: "", tv, sky: "day", from: null, until: null }],
+      version: version + 1, days: timetable, notices, now: await page.evaluate(() => Date.now()),
     }), new URL("/api/times", page.url()).href));
     await page.clock.fastForward("06:00");
-    const all = await tickerLines(page, 10);
-    for (const piece of ["From Monday 1 March: Quran classes", "until Maghrib"]) expect(all).toContain(piece);
+    const all = await tickerLines(page, 14);
+    for (const piece of ["From Monday 1 March: Quran classes", "until Maghrib", "From Friday 5 March we collect food", "dried fruit and toiletries"]) expect(all).toContain(piece);
   });
 }
 

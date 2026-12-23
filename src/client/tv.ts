@@ -80,7 +80,7 @@ function nextLine(): void {
 function fitting(line: string, ticker: HTMLElement): string[] {
   const c = document.createElement("canvas").getContext("2d")!, { fontWeight, fontSize, fontFamily, whiteSpace } = getComputedStyle(ticker);
   c.font = `${fontWeight} ${fontSize} ${fontFamily}`;
-  // An upright screen is narrow and has room for two rows.
+  // An upright TV is narrow and has room for two rows.
   const rows = whiteSpace === "nowrap" ? 1 : 2;
   const fits = (text: string): boolean => {
     let n = 1, row = "";
@@ -95,7 +95,7 @@ function fitting(line: string, ticker: HTMLElement): string[] {
     return n <= rows;
   };
   if (fits(line)) return [line];
-  const [, start = "", rest = line] = /^(From [^:]+: )(.+)$/.exec(line) ?? [];
+  const [, start = "", rest = line] = /^(From [^:]{1,30}: )(.+)$/.exec(line) ?? [];
   // An announcement can start like that too, and go on without a comma.
   const gap = start && rest.split(", ").every((part) => fits(start + part)) ? ", " : " ";
   const pieces: string[] = [];
