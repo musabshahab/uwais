@@ -46,6 +46,8 @@ h1 { font-size: clamp(48px, min(7.6vw, 12.5svh), 116px); text-wrap: balance; }
 }
 #twinkle .warm { background: radial-gradient(circle closest-side, #fff6e6 0 14%, #ffdfae70 24%, #ffcf8f24 48%, transparent); }
 @keyframes twinkle { 0%, 100% { opacity: .16; } 22% { opacity: .95; } 36% { opacity: .5; } 52% { opacity: 1; } 74% { opacity: .3; } }
+/* Without their backgrounds, stars would print as white squares. */
+@media print { #twinkle, #alive { display: none; } }
 
 .land { padding: var(--strip) var(--pad) clamp(16px, 3svh, 34px); }
 .times [role=rowheader] { font-size: 18px; padding-right: 18px; }

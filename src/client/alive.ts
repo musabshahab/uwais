@@ -552,13 +552,21 @@ export class Alive {
     let left = 0;
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) left = Date.now();
-      else if (Date.now() - left > AWAY) this.due = FIRST;
+      else if (Date.now() - left > AWAY) this.again();
     });
+  }
+
+  /** Starts again, as if someone had just arrived. A plane from the afternoon must not fly on at night. */
+  private again(): void {
+    this.passing = [];
+    this.due = FIRST;
   }
 
   /** Takes the sky as it was just drawn. `town` is how high the town stands. */
   see(w: number, h: number, town: number, p: Palette, month: number): void {
     const scale = Math.max(w / 2200, town / 160), night = Number(p.css["--night"]), { height, evening } = p;
+    // Day turns to night in one step only when someone goes to another day.
+    if (this.light && Math.abs(night - this.light.night) > 0.3) this.again();
     this.air = { w, h, words: [], floor: h - town * 0.42, tower: { x: w / 2 + 116 * scale, y: h - 154 * scale } };
     this.light = {
       night,
@@ -568,17 +576,18 @@ export class Alive {
     };
     // Starlings gather around sunset from October to March.
     const gather = evening && height < 4 && height > -4 && (month < 3 || month > 8);
-    this.kinds = night > 0.3 ? ["star"] : gather ? ["starlings", "plane"] : height > -2 ? ["birds", "plane"] : [];
+    // In the twilight before the stars come out only planes still show.
+    this.kinds = night > 0.3 ? ["star"] : gather ? ["starlings", "plane"] : height > -4 ? ["birds", "plane"] : ["plane"];
     this.twinkles.hidden = !this.moving || night <= 0;
     this.read();
 
     const ratio = Math.min(2, devicePixelRatio || 1), wide = Math.round(w * ratio), high = Math.round(h * ratio);
     if (this.canvas.width === wide && this.canvas.height === high) return;
+    // Another day's words can make the sky a little higher or lower. What passes only has to go when a phone is turned, or so.
+    if (this.canvas.width !== wide || Math.abs(this.canvas.height / high - 1) > 0.25) this.again();
     this.canvas.width = wide;
     this.canvas.height = high;
     this.c.setTransform(wide / w, 0, 0, high / h, 0, 0);
-    this.passing = [];
-    this.due = Math.min(this.due, FIRST);
     this.twinkle(this.air);
     this.read();
   }

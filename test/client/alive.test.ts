@@ -57,13 +57,14 @@ function page(words: Box[]): { document: Document & { hidden: boolean }; canvas:
 }
 
 /** Someone opens Today at a moment, on one of the screens. */
-function visit(date: string, minutes: number, screen = "a phone"): { alive: Alive; there: () => string[] } & ReturnType<typeof page> {
+function visit(date: string, minutes: number, screen = "a phone"): { alive: Alive; there: () => string[]; see: (date: string, minutes: number, taller?: number) => void } & ReturnType<typeof page> {
   const { w, h, town, words } = SCREENS[screen]!, here = page(words);
   vi.stubGlobal("document", here.document);
-  const alive = new Alive(here.canvas, here.twinkles), ms = toMs(date);
+  const alive = new Alive(here.canvas, here.twinkles);
+  const see = (date: string, minutes: number, taller = 0): void => alive.see(w, h + taller, town, paletteAt(table.day(toMs(date)), minutes, true), new Date(toMs(date)).getUTCMonth());
   alive.start();
-  alive.see(w, h, town, paletteAt(table.day(ms), minutes, true), new Date(ms).getUTCMonth());
-  return { ...here, alive, there: () => alive["passing"].map((p) => p.constructor.name) };
+  see(date, minutes);
+  return { ...here, alive, see, there: () => alive["passing"].map((p) => p.constructor.name) };
 }
 
 /** What passed in some minutes, with the seconds at which it came and went. */
@@ -138,6 +139,39 @@ test("coming back to the page after a while is a new visit", () => {
   document.hidden = false;
   turn();
   expect(wait(0.1, there)[0]!.from).toBeLessThan(2.5);
+});
+
+test("a plane from the afternoon is gone for someone who comes back at night", () => {
+  const { alive, document, turn, there, see } = visit(...NOON);
+  alive.send("plane");
+  document.hidden = true;
+  turn();
+  vi.advanceTimersByTime(3_600_000);
+  document.hidden = false;
+  turn();
+  see(...NIGHT);
+  expect(new Set(wait(1, there).map((s) => s.what))).toEqual(new Set(["Star"]));
+});
+
+test("going to another day keeps what passes, unless it is suddenly night there", () => {
+  const { alive, there, see } = visit("2027-06-14", 1200);
+  alive.send("plane");
+  // The way back to today can make the sky a little higher.
+  see("2027-06-15", 1200, 58);
+  expect(there()).toEqual(["Plane"]);
+  see("2027-01-14", 1200);
+  expect(there()).toEqual([]);
+  expect(wait(0.1, there)[0]).toMatchObject({ what: "Star" });
+});
+
+test("there is something to see at every minute of the year’s shortest and longest days", () => {
+  for (const date of ["2026-12-24", "2027-03-20", "2027-06-21"]) {
+    const { alive, see } = visit(date, 0);
+    for (let m = 0; m < 1440; m += 5) {
+      see(date, m);
+      expect(alive["kinds"].length, `${date} at ${m} minutes`).toBeGreaterThan(0);
+    }
+  }
 });
 
 describe("nothing that passes touches the words", () => {
