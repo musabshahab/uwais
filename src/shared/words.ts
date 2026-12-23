@@ -7,14 +7,14 @@ import { DAY_MS, formatDay, instant, longDate, time12, type Minutes } from "./ti
 /** A wait split into figures and units: [["1", "h"], ["20", "min"], ["05", "s"]]. */
 export type Wait = [string, string][];
 
-/** Seconds show whenever time is really passing, and are left out while someone moves the sun by hand. */
-export function wait(minutes: number, live: boolean): Wait {
-  const total = live ? Math.max(0, Math.ceil(minutes * 60 - 1e-3)) : Math.max(1, Math.ceil(minutes - 1e-3)) * 60;
+/** Always with seconds. */
+export function wait(minutes: number): Wait {
+  const total = Math.max(0, Math.ceil(minutes * 60 - 1e-3));
   const h = Math.floor(total / 3600), min = Math.floor(total / 60) % 60, s = total % 60;
   const out: Wait = [];
   if (h) out.push([String(h), "h"]);
-  if (min || (h && live)) out.push([String(min), "min"]);
-  if (live) out.push([out.length ? String(s).padStart(2, "0") : String(s), "s"]);
+  if (min || h) out.push([String(min), "min"]);
+  out.push([out.length ? String(s).padStart(2, "0") : String(s), "s"]);
   return out;
 }
 
@@ -32,10 +32,10 @@ export const untilHtml = (h: Headline): string =>
   typeof h.until === "string" ? h.until : "in " + h.until.map(([n, unit]) => `${n}<small>${unit}</small>`).join(" ");
 
 /**
- * `now` is the real moment, and is left out while someone moves the sun by hand. The clock time alone
- * can't tell the two hours apart that both read 1:00 to 2:00 on the night the clocks go back.
+ * `now` is the moment itself, because the clock time alone can't tell the two hours apart that both read
+ * 1:00 to 2:00 on the night the clocks go back.
  */
-export function headline(table: Timetable, next: Next | null, ms: number, minutes: Minutes, now?: number): Headline {
+export function headline(table: Timetable, next: Next | null, ms: number, minutes: Minutes, now: number): Headline {
   if (!next) {
     const date = (of: number): string => formatDay(of, { day: "numeric", month: "long", year: "numeric" });
     return {
@@ -47,7 +47,7 @@ export function headline(table: Timetable, next: Next | null, ms: number, minute
     };
   }
   const { day, i, kind, at, jumuah } = next;
-  const left = (instant(day.ms, at) - (now ?? instant(ms, minutes))) / 6e4;
+  const left = (instant(day.ms, at) - now) / 6e4;
   const begins = day.begins[i]!, jamaat = day.jamaat[i] ?? null;
   const began = (ms - day.ms) / 6e4 + minutes >= begins;
   const tomorrow = next.ahead === 1 ? " tomorrow" : "";
@@ -55,7 +55,7 @@ export function headline(table: Timetable, next: Next | null, ms: number, minute
   const together = jamaat == null ? "" : `, ${jumuah ? "Jumu’ah" : "Jama’ah"} ${time12(jamaat, true)}`;
   return {
     what: next.name + (jumuah ? "" : kind === "athan" ? " Athan" : " Jama’ah"),
-    until: kind === "now" ? "is now" : wait(left, now != null),
+    until: kind === "now" ? "is now" : wait(left),
     detail: (jumuah ? start : start[0]!.toUpperCase() + start.slice(1)) + together,
   };
 }

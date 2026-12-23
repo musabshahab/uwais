@@ -1,7 +1,7 @@
 import { belowTheSky } from "../shared/below.ts";
 import { whatsNext } from "../shared/day.ts";
-import { onPath, pathTimes } from "../shared/path.ts";
-import { DAY_MS, isRealDate, longDate, time12, toDate, toMs, type Minutes } from "../shared/times.ts";
+import { onPath } from "../shared/path.ts";
+import { DAY_MS, isRealDate, longDate, toDate, toMs } from "../shared/times.ts";
 import { anotherDay, headline, hijriText } from "../shared/words.ts";
 import { markedColumn, showHeadline, showTimes } from "./board.ts";
 import { $, setHtml, setText, stillness } from "./dom.ts";
@@ -16,184 +16,51 @@ const live = new Live(() => {
 const scene = new Scene(false);
 
 const asked = new URLSearchParams(location.search).get("date");
-/** What the page shows. While `real` is true it follows the clock. */
-const at = { ...live.clock(), real: true };
-if (asked && isRealDate(asked) && toMs(asked) !== at.day) Object.assign(at, { day: toMs(asked), real: false });
-
-/** When someone last moved the sun or changed the day, and what day it really was then. */
-let touched = { when: Date.now(), today: live.clock().day };
-/** How long a moved sun waits before the page goes back to the real time, so that nobody finds an old countdown later. */
-const LEFT_ALONE = 6e4;
+/** Another day that someone wants to see, or null for today. The time of day is always the real one. */
+let chosen = asked && isRealDate(asked) ? toMs(asked) : null;
 
 let drawn = { key: "", when: 0 };
 
 function show(): void {
-  if (at.real) Object.assign(at, live.clock());
-  const { table, payload } = live, day = table.day(at.day), today = live.clock().day;
-  const next = whatsNext(table, at.day, at.minutes, payload.site.quiet);
-  showHeadline(at.day === today ? headline(table, next, at.day, at.minutes, at.real ? live.now() : undefined) : anotherDay(table, at.day));
+  const { table, payload } = live, { day: today, minutes } = live.clock();
+  // A day that was chosen stays, until it is today.
+  if (chosen === today) choose(null);
+  const ms = chosen ?? today, day = table.day(ms), next = whatsNext(table, ms, minutes, payload.site.quiet);
+  showHeadline(chosen == null ? headline(table, next, ms, minutes, live.now()) : anotherDay(table, ms));
 
-  const key = `${today} ${at.day} ${next?.ahead} ${next?.i} ${next?.kind}`;
+  const key = `${today} ${ms} ${next?.ahead} ${next?.i} ${next?.kind}`;
+  // The sun moves too slowly to redraw it every second.
+  if (key === drawn.key && Date.now() - drawn.when < 5000) return;
   if (key !== drawn.key) {
     setHtml($("below"), belowTheSky(table, payload.notices, today));
     showTimes(day, next);
-    setText($("greg"), longDate(at.day));
-    setText($("hijri"), hijriText(at.day, payload.site.hijriShift));
-    document.querySelector(".hero")!.setAttribute("aria-label", at.day === today ? "Today" : longDate(at.day));
-    $<HTMLButtonElement>("before").disabled = !(at.day > table.first);
-    $<HTMLButtonElement>("after").disabled = !(at.day < table.last);
+    setText($("greg"), longDate(ms));
+    setText($("hijri"), hijriText(ms, payload.site.hijriShift));
+    document.querySelector(".hero")!.setAttribute("aria-label", chosen == null ? "Today" : longDate(ms));
+    $<HTMLButtonElement>("before").disabled = !(ms > table.first);
+    $<HTMLButtonElement>("after").disabled = !(ms < table.last);
+    $("back").hidden = chosen == null;
   }
-  // The sun moves too slowly to redraw it every second.
-  if (at.real && key === drawn.key && Date.now() - drawn.when < 5000) return;
   drawn = { key, when: Date.now() };
-  $("now").hidden = at.real;
-  setText($("now"), at.day === today ? "Back to now" : "Back to today");
-  setText($("play"), playing ? "Pause" : "Play the day");
-  const scrub = $<HTMLInputElement>("scrub");
-  scrub.value = String(Math.round(at.minutes));
-  scrub.setAttribute("aria-valuetext", time12(at.minutes, true));
-  const sun = onPath(table, at.day, at.minutes);
-  // There is no sun to drag for part of the night.
-  $("drag").hidden = sun == null;
-  scene.draw({ day, minutes: at.minutes, sun, column: markedColumn(next), doorsOpen: next?.kind !== "athan" });
+  scene.draw({ day, minutes, sun: onPath(table, ms, minutes), column: markedColumn(next), doorsOpen: next?.kind !== "athan" });
 }
 
-/* ---------- moving through the day ---------- */
-
-let frame = 0, playing = false;
-
-const touch = (): void => void (touched = { when: Date.now(), today: live.clock().day });
-
-function stop(): void {
-  touch();
-  playing = false;
-  cancelAnimationFrame(frame);
-}
-
-/** Leaves the real time for a moment someone chose. */
-function goTo(minutes: Minutes): void {
-  touch();
-  at.real = false;
-  at.minutes = minutes;
-  show();
-}
-
-/** Lets the sun travel to a time, and picks the real clock up again on arrival when asked to. */
-function glide(to: Minutes, thenReal = false): void {
-  stop();
-  const from = at.minutes, begun = performance.now();
-  const arrive = (): void => {
-    at.real = thenReal;
-    drawn.when = 0;
-    show();
-  };
-  if (stillness.matches) {
-    at.minutes = to;
-    return arrive();
-  }
-  const step = (t: number): void => {
-    const u = Math.min(1, Math.max(0, (t - begun) / 1100)), eased = u < 0.5 ? 4 * u ** 3 : 1 - (2 - 2 * u) ** 3 / 2;
-    goTo(from + (to - from) * eased);
-    if (u < 1) frame = requestAnimationFrame(step);
-    else arrive();
-  };
-  frame = requestAnimationFrame(step);
-}
-
-function play(): void {
-  const wasPlaying = playing;
-  stop();
-  if (wasPlaying) return show();
-  const day = live.table.day(at.day), first = Math.max(0, day.at[0]! - 60), last = Math.min(1439, pathTimes(day)[1]);
-  if (at.real || at.minutes >= last - 1 || at.minutes < first) at.minutes = first;
-  playing = true;
-  let before = performance.now();
-  const step = (t: number): void => {
-    const minutes = Math.min(last, at.minutes + (Math.max(0, t - before) / 1000) * ((last - first) / 36));
-    before = t;
-    if (minutes >= last) playing = false;
-    goTo(minutes);
-    if (playing) frame = requestAnimationFrame(step);
-  };
-  frame = requestAnimationFrame(step);
-}
-
-function backToNow(): void {
-  const clock = live.clock(), glides = at.day === clock.day && !document.hidden;
-  at.day = clock.day;
-  address();
-  if (glides) return glide(clock.minutes, true);
-  stop();
-  at.real = true;
-  drawn.when = 0;
-  show();
+function choose(day: number | null): void {
+  chosen = day;
+  history.replaceState(null, "", day == null ? "/" : `/?date=${toDate(day)}`);
 }
 
 function stepDay(n: number): void {
-  stop();
-  at.day += n * DAY_MS;
-  at.real = at.day === live.clock().day;
-  drawn.when = 0;
-  address();
+  choose((chosen ?? live.clock().day) + n * DAY_MS);
   show();
 }
 
-function address(): void {
-  history.replaceState(null, "", at.day === live.clock().day ? "/" : `/?date=${toDate(at.day)}`);
-}
-
-$("play").onclick = play;
-$("now").onclick = backToNow;
 $("before").onclick = () => stepDay(-1);
 $("after").onclick = () => stepDay(1);
-$("times").onclick = (e) => {
-  const button = (e.target as Element).closest<HTMLElement>("[data-go]");
-  if (button) glide(live.table.day(at.day).at[Number(button.dataset.go)]!);
+$("back").onclick = () => {
+  choose(null);
+  show();
 };
-$("scrub").oninput = () => {
-  stop();
-  goTo(Number($<HTMLInputElement>("scrub").value));
-};
-
-/* Dragging the sun. On touch only a sideways drag or a tap moves it, so that the page can still be scrolled. */
-{
-  const arc = $("arc");
-  let down = false, dragging = false, from = { x: 0, y: 0 };
-  const move = (e: PointerEvent): void => goTo(scene.minutesAt(e.clientX - arc.getBoundingClientRect().left));
-  arc.addEventListener("pointerdown", (e) => {
-    if ((e.target as Element).closest("button")) return;
-    // A second finger is there to zoom the page.
-    down = e.isPrimary;
-    if (!down) return;
-    from = { x: e.clientX, y: e.clientY };
-    dragging = e.pointerType !== "touch";
-    arc.setPointerCapture(e.pointerId);
-    if (dragging) {
-      stop();
-      move(e);
-    }
-  });
-  arc.addEventListener("pointermove", (e) => {
-    if (!down || !e.isPrimary) return;
-    if (!dragging) {
-      const across = Math.abs(e.clientX - from.x), along = Math.abs(e.clientY - from.y);
-      if (Math.max(across, along) < 8) return;
-      down = across > along;
-      if (!down) return;
-      dragging = true;
-      stop();
-    }
-    move(e);
-  });
-  arc.addEventListener("pointerup", (e) => {
-    if (down && !dragging) {
-      stop();
-      move(e);
-    }
-    down = false;
-  });
-  arc.addEventListener("pointercancel", () => (down = false));
-}
 
 /* ---------- keeping up ---------- */
 
@@ -203,16 +70,10 @@ function layOut(): void {
   show();
 }
 const sizes = new ResizeObserver(layOut);
-for (const sel of [".hero", "#land", ".next", ".go"]) sizes.observe(document.querySelector(sel)!);
+for (const sel of [".hero", "#land", ".next"]) sizes.observe(document.querySelector(sel)!);
 void document.fonts.ready.then(layOut);
 
-setInterval(() => {
-  const today = live.clock().day;
-  // Another day that was chosen on purpose stays, until it becomes today.
-  if (!at.real && !playing && Date.now() - touched.when > LEFT_ALONE && (at.day === today || at.day === touched.today)) backToNow();
-  if (at.real) show();
-}, 1000);
-
+setInterval(show, 1000);
 if (!stillness.matches) scene.animate(15);
 live.follow(10);
 startApp();

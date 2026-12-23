@@ -29,29 +29,18 @@ h1 { font-size: clamp(48px, min(7.6vw, 12.5svh), 116px); text-wrap: balance; }
 .step button { min-width: 44px; min-height: 44px; padding: 0 10px; font-weight: 600; font-size: 17px; }
 .step button:disabled { opacity: .45; text-decoration: none; cursor: default; }
 
-.arc { touch-action: pan-y pinch-zoom; cursor: grab; user-select: none; -webkit-user-select: none; }
-.arc:active { cursor: grabbing; }
-.arc::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--strip); }
-.go {
-  position: absolute; right: var(--pad); top: 0; z-index: 3; display: flex; gap: 4px; color: #fff; background: #0a143cb8;
-  border-radius: 26px; padding: 4px 4px 4px 18px; font-size: 17px; white-space: nowrap;
-}
-.go span { align-self: center; font-weight: 500; padding-right: 4px; }
-.go #drag[hidden] + button { margin-left: -14px; }
-.go button, .mnav button { min-height: 44px; padding: 0 18px; border-radius: 22px; font-weight: 600; font-size: 17px; color: #fff; }
-.go button { background: #ffffff26; }
-.go button:hover { background: #ffffff40; }
+#back, .mnav button { min-height: 44px; padding: 0 18px; border-radius: 22px; font-weight: 600; font-size: 17px; color: #fff; }
+#back { margin-top: 14px; background: #0a143cb8; }
+#back:hover { background: #0a143ce6; }
 #at {
   position: absolute; z-index: 2; left: 0; top: 0; font-weight: 700; font-size: 19px; line-height: 1; white-space: nowrap;
   pointer-events: none; color: #fff; padding: 7px 12px; border-radius: 16px; background: #0a143cb8; font-variant-numeric: tabular-nums;
 }
 #at:empty { display: none; }
-#scrub:focus-visible ~ #ring { outline: 3px solid #fff; outline-offset: 6px; }
 
 .land { padding: var(--strip) var(--pad) clamp(16px, 3svh, 34px); }
 .times [role=rowheader] { font-size: 18px; padding-right: 18px; }
-.times .hd button { width: 100%; min-height: 48px; font-size: clamp(15px, 1.9vw, 25px); line-height: 1.1; font-weight: 600; }
-.times .hd button:hover { text-decoration: underline; text-underline-offset: 6px; }
+.times .hd span { display: flex; align-items: center; justify-content: center; min-height: 48px; font-size: clamp(15px, 1.9vw, 25px); }
 .times .be { font-size: clamp(20px, 2.5vw, 34px); }
 .times .ja { font-size: clamp(21px, 3.3vw, 48px); padding-bottom: 12px; }
 
@@ -293,17 +282,11 @@ details.mnew > span { display: inline-block; margin: 10px 18px 0 0; }
   .step { grid-column: 2; grid-row: 1; margin: 0; gap: 0; }
   .step button { font-size: 0; padding: 0; }
   .step button::before { content: attr(data-s); font-size: 26px; line-height: 1; }
-  .go { left: var(--pad); right: auto; top: 14px; padding-left: 16px; }
-  .go #drag[hidden] + button { margin-left: -12px; }
-  .go button { padding: 0 14px; }
-  .go:has(#now:not([hidden])) { padding-left: 4px; }
-  .go:has(#now:not([hidden])) span { display: none; }
-  .go:has(#now:not([hidden])) #drag[hidden] + button { margin-left: 0; }
   .times { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .times [role=rowheader] { grid-column: 1 / -1; padding: 8px 0 0; font-size: 16px; line-height: 1.2; }
   /* Still there for screen readers, so that each row has as many cells as the next. */
   .times [role=rowheader].e { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-  .times .hd button { font-size: clamp(15px, 2.6vw, 20px); }
+  .times .hd span { font-size: clamp(15px, 2.6vw, 20px); }
   .times .be { font-size: clamp(20px, 3.8vw, 28px); }
   .times .ja { font-size: clamp(21px, 4.4vw, 34px); }
   .times .c { padding-inline: 0; }
@@ -320,7 +303,7 @@ details.mnew > span { display: inline-block; margin: 10px 18px 0 0; }
   .when { margin-top: 6px; font-size: 20px; }
   .land { padding-bottom: 10px; }
   .times .c { padding: 0 2px; }
-  .times .hd button { min-height: 44px; font-size: 21px; }
+  .times .hd span { min-height: 44px; font-size: 21px; }
   .times .be { font-size: 26px; }
   .times .ja { font-size: 36px; padding-bottom: 6px; }
 }
@@ -328,14 +311,14 @@ details.mnew > span { display: inline-block; margin: 10px 18px 0 0; }
   :root { --strip: 52px; }
   .hero { grid-template-rows: auto auto minmax(150px, 1fr) auto; }
   .times [role=rowheader] { padding-top: 2px; }
-  .times .hd button { min-height: 44px; }
+  .times .hd span { min-height: 44px; }
 }
 @media (max-width: 350px) {
   .name { font-size: 17px; gap: 6px; }
   .name img { width: 24px; height: 24px; }
   .bar { gap: 6px; }
   .bar nav a { font-size: 16px; padding: 0 6px; }
-  .times .hd button { font-size: 13px; }
+  .times .hd span { font-size: 13px; }
 }
 @media (max-width: 300px) {
   .times .ja { font-size: 19px; }

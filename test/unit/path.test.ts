@@ -17,8 +17,11 @@ describe("when the sun is on its path", () => {
     expect(rows).toHaveLength(375);
     for (const row of rows) {
       const ms = toMs(row.date), last = row.isha_jamaat! + 60;
-      for (let m = row.fajr - 100; m <= Math.min(last, 1439); m++) expect(onPath(table, ms, m), `${row.date} at minute ${m}`).toBe(m);
-      for (let m = last + 0.02; m < 1440; m++) expect(onPath(table, ms, m), `${row.date} at minute ${m}`).toBeNull();
+      // One expect for a whole day: one for every minute takes seconds.
+      const wrong: number[] = [];
+      for (let m = row.fajr - 100; m <= Math.min(last, 1439); m++) if (onPath(table, ms, m) !== m) wrong.push(m);
+      for (let m = last + 0.02; m < 1440; m++) if (onPath(table, ms, m) !== null) wrong.push(m);
+      expect(wrong, `minutes of ${row.date}`).toEqual([]);
       expect(onPath(table, ms, row.fajr - 101), row.date).toBeNull();
     }
   });
@@ -52,12 +55,14 @@ describe("where the sun is on its path", () => {
     for (const [cx, width, margin] of screens) {
       for (const row of rows) {
         const warp = new Warp(table.day(toMs(row.date)), [...cx], width, margin);
+        const wrong: number[] = [];
         let before = margin - 1;
         for (let m = row.fajr - 100; m <= row.isha_jamaat! + 60; m++) {
           const x = warp.x(m);
-          expect(x, `${row.date} at minute ${m}`).toBeGreaterThan(before);
+          if (!(x > before)) wrong.push(m);
           before = x;
         }
+        expect(wrong, `minutes of ${row.date}`).toEqual([]);
         expect(before, row.date).toBeCloseTo(width - margin, 6);
         // It has not reached the end when Isha's jamaat starts, which is what went wrong before.
         expect(warp.x(row.isha_jamaat!), row.date).toBeLessThan(width - margin - 1);
@@ -65,11 +70,8 @@ describe("where the sun is on its path", () => {
     }
   });
 
-  test("it stands over each salah’s column when that salah begins, and a place turns back into its time", () => {
+  test("it stands over each salah’s column when that salah begins", () => {
     const [cx, width, margin] = screens[0], day = table.day(toMs("2026-12-22")), warp = new Warp(day, [...cx], width, margin);
     expect(day.at.map((m) => Math.round(warp.x(m)))).toEqual(cx);
-    for (const m of [350, 406, 730, 943, 1122, 1185, 1240]) expect(warp.minutes(warp.x(m))).toBeCloseTo(m, 2);
-    expect(warp.minutes(width)).toBeCloseTo(1245, 3);
-    expect(onPath(table, day.ms, warp.minutes(width))).not.toBeNull();
   });
 });

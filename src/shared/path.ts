@@ -49,15 +49,4 @@ export class Warp {
     const h = M[i + 1]! - M[i]!, u = (m - M[i]!) / h, a = u * u, b = a * u;
     return (2 * b - 3 * a + 1) * X[i]! + (b - 2 * a + u) * h * slope[i]! + (3 * a - 2 * b) * X[i + 1]! + (b - a) * h * slope[i + 1]!;
   }
-
-  /** The minute of the day whose sun stands at this distance from the left. */
-  minutes(x: number): Minutes {
-    let lo = this.start, hi = this.end;
-    for (let i = 0; i < 26; i++) {
-      const mid = (lo + hi) / 2;
-      if (this.x(mid) < x) lo = mid;
-      else hi = mid;
-    }
-    return Math.min(1439, Math.max(0, (lo + hi) / 2));
-  }
 }

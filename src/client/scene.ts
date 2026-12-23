@@ -47,7 +47,6 @@ export class Scene {
   private clouds: Clouds;
   private shape: Shape | null = null;
   private sky: SkyFrame | null = null;
-  private warp: Warp | null = null;
   private pillarKey = "";
   private moonDay = NaN;
 
@@ -62,14 +61,13 @@ export class Scene {
   /** Reads where everything landed. Needed once the page is laid out, and whenever that changes. */
   measure(): void {
     const box = (sel: string): DOMRect | null => document.querySelector(sel)?.getBoundingClientRect() ?? null;
-    const hero = box(".hero")!, land = box("#land")!, next = box(".next")!, day = box(".day")!, go = box(".go");
+    const hero = box(".hero")!, land = box("#land")!, next = box(".next")!, day = box(".day")!;
     if (!hero.width) return;
     const { tv } = this, small = !tv && innerWidth <= 760;
     const h = land.top - hero.top;
-    const goBottom = go && (small || innerWidth <= 1180) ? go.bottom : 0;
     const dayBottom = small ? 0 : day.bottom - (tv ? 0 : 40);
     const townHeight = hero.width < 900 ? 88 : (hero.width * 160) / 2200;
-    const text = Math.max(next.bottom, goBottom, dayBottom) - hero.top, strip = parseFloat(getComputedStyle($("land")).paddingTop);
+    const text = Math.max(next.bottom, dayBottom) - hero.top, strip = parseFloat(getComputedStyle($("land")).paddingTop);
     this.shape = {
       w: hero.width,
       h,
@@ -84,8 +82,7 @@ export class Scene {
       // The sun must stay clear of them too, and is larger on a TV.
       rise: Math.max(90, h - text - (tv ? strip : 34)) * (tv && innerWidth > innerHeight ? 1.2 : 1),
       arcTop: box("#arc")!.top - hero.top,
-      keep: [next, go, day].filter((r): r is DOMRect => !!r && r.width > 0)
-        .map((r) => ({ l: r.left - hero.left - 6, r: r.right - hero.left + 6, t: r.top - hero.top - 6, b: r.bottom - hero.top + 6 })),
+      keep: [next, day].map((r) => ({ l: r.left - hero.left - 6, r: r.right - hero.left + 6, t: r.top - hero.top - 6, b: r.bottom - hero.top + 6 })),
     };
     $("sky").style.height = `${h}px`;
     $("path").setAttribute("height", String(h + this.shape.strip));
@@ -123,7 +120,7 @@ export class Scene {
     this.moon(day.ms, p.height);
 
     /* the path */
-    const { tv } = this, phone = s.w < 700, margin = phone ? 18 : 28, warp = (this.warp = new Warp(day, s.cx, s.w, margin)), ink = rgb(p.ink);
+    const { tv } = this, phone = s.w < 700, margin = phone ? 18 : 28, warp = new Warp(day, s.cx, s.w, margin), ink = rgb(p.ink);
     const y = (height: number): number => {
       const lift = 0.055 * s.rise * height, depth = s.strip - 16;
       return height >= 0 ? s.h - s.rise * Math.tanh(lift / s.rise) : s.h - depth * Math.tanh(lift / depth);
@@ -211,11 +208,6 @@ export class Scene {
     const waning = age > 0.5, q = waning ? 1 - age : age, rx = 30 * Math.abs(Math.cos(2 * Math.PI * q));
     const lit = `<path transform="scale(${waning ? -1 : 1} 1)" d="M0-30A30 30 0 0 1 0 30A${rx} 30 0 0 ${q < 0.25 ? 0 : 1} 0-30Z" fill="#fbf6e6"/>`;
     svg.innerHTML = `<clipPath id="clip-moon">${lit}</clipPath>${lit}<g fill="#c9c3b4" opacity=".45" clip-path="url(#clip-moon)"><circle cx="4" cy="-11" r="8"/><circle cx="13" cy="5" r="6"/><circle cx="1" cy="11" r="5"/><circle cx="15" cy="-10" r="4"/></g>`;
-  }
-
-  /** The minute of the day whose sun stands at this distance from the left. */
-  minutesAt(x: number): Minutes {
-    return this.warp?.minutes(x) ?? 0;
   }
 
   /** Keeps the clouds moving while the sky is on screen. */
