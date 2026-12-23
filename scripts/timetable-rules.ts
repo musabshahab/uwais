@@ -2,8 +2,8 @@
  * The mosque's rules for its Jama’ah times, for any year. The beginnings come from a year that exists already.
  *
  * Jama’ah times are quarters of an hour that hold for a whole week, from a Friday, and also start again on the two Sundays
- * on which the clocks change. Only Maghrib moves daily, and Fajr in Ramadan. Every Jama’ah is at least 5 minutes after its
- * prayer begins.
+ * on which the clocks change. Only Maghrib moves daily, and Fajr in Ramadan, so Fajr also starts again on the day after it.
+ * Every Jama’ah is at least 5 minutes after its prayer begins.
  */
 
 import { hijri } from "../src/shared/hijri.ts";
