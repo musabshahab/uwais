@@ -188,6 +188,17 @@ test("every page but the TV has the name at the top, and only Today has the logo
   }
 });
 
+test("the picture of a shared link is there, and WhatsApp takes it", async ({ request }) => {
+  for (const path of ["/", "/timetable", "/tv"]) {
+    const html = await (await request.get(path)).text();
+    const picture = await request.get(/<meta property="og:image" content="(.*?)">/.exec(html)![1]!), file = await picture.body();
+    expect(picture.headers()["content-type"]).toBe("image/png");
+    // Its limit is 600 KB: developers.facebook.com/documentation/business-messaging/whatsapp/link-previews
+    expect(file.length).toBeLessThan(600_000);
+    expect([file.readUInt32BE(16), file.readUInt32BE(20)]).toEqual([1200, 630]);
+  }
+});
+
 test("no two things on a page have the same name", async ({ page }) => {
   for (const path of ["/", "/timetable", "/tv", "/admin"]) {
     await page.goto(path);
@@ -397,10 +408,14 @@ test("a month can be picked from the row of months", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await openAt(page, "/timetable", "2027-01-15T11:00:00Z");
   const title = page.getByRole("heading", { level: 1 }), months = page.locator("#months");
+  // What a phone's Share button sends has to keep up with the month.
+  const address = page.locator("link[rel=canonical]");
+  await expect(address).toHaveAttribute("href", /\/timetable$/);
   await expect(months.locator("a")).toHaveCount(13);
   await months.getByRole("link", { name: "Oct" }).click();
   await expect(title).toHaveText("October 2027");
   await expect(page).toHaveURL(/month=2027-10$/);
+  await expect(address).toHaveAttribute("href", page.url());
   const picked = months.locator("[aria-current]");
   await expect(picked).toHaveText("Oct");
   await expect(picked).toBeFocused();
@@ -409,6 +424,7 @@ test("a month can be picked from the row of months", async ({ page }) => {
   await picked.click();
   await page.goBack();
   await expect(title).toHaveText("January 2027");
+  await expect(address).toHaveAttribute("href", /\/timetable$/);
   await page.goForward();
   await expect(title).toHaveText("October 2027");
   await page.getByRole("button", { name: "Go to today" }).click();

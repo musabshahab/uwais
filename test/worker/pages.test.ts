@@ -1,12 +1,16 @@
 import { expect, test } from "vitest";
-import { addDays, toDate, ukClock } from "../../src/shared/times.ts";
-import { daysFrom, get, save, send, times } from "./visitor.ts";
+import { addDays, formatDay, toDate, toMs, ukClock } from "../../src/shared/times.ts";
+import { daysFrom, get, ORIGIN, save, send, times } from "./visitor.ts";
 
 const PAGES = ["/", "/timetable", "/tv"];
 const today = toDate(ukClock(Date.now()).day);
 
 /** What the page's own script reads. */
 const dataOf = (html: string): unknown => JSON.parse(/<script type="application\/json" id="data">(.*?)<\/script>/s.exec(html)![1]!);
+
+/** What WhatsApp and other apps show of a link to the page. */
+const sharedLink = (html: string): Record<string, string> =>
+  Object.fromEntries([...html.matchAll(/<meta property="og:(\w+)" content="(.*?)">/g)].map(([, name, says]) => [name!, says!]));
 
 test.each([...PAGES, "/?date=2027-01-05", "/timetable?month=2027-02"])("%s carries the whole timetable, so that a stored copy goes on working", async (path) => {
   await save(daysFrom(today, 40));
@@ -15,6 +19,37 @@ test.each([...PAGES, "/?date=2027-01-05", "/timetable?month=2027-02"])("%s carri
   expect(response.status).toBe(200);
   expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
   expect(dataOf(await response.text())).toEqual(payload);
+});
+
+test("a shared link introduces the mosque, and doesn’t hold times that are old by the next day", async () => {
+  await save(daysFrom(today, 3));
+  await send("PUT", "/admin/api/site", { name: "Masjid Test" });
+  const html = await (await get("/?date=2027-01-05")).text();
+  expect(sharedLink(html)).toEqual({
+    title: "Masjid Test",
+    description: "Daily prayer and Jama’ah times, live on your phone.",
+    type: "website",
+    url: `${ORIGIN}/`,
+    image: `${ORIGIN}/icons/link-preview.png`,
+  });
+  // The tab and search engines still get the day itself.
+  expect(html).toContain("<title>Masjid Test: prayer times today</title>");
+  expect(html).toMatch(/<meta name="description" content="Jama’ah times for .*?: Fajr 7:00 am, /);
+});
+
+test("a shared month is that month, and this month is the plain address, whichever way it was opened", async () => {
+  await save(daysFrom(today, 60));
+  const next = addDays(today, 45).slice(0, 7);
+  for (const [path, month, address] of [
+    [`/timetable?month=${next}&from=chat`, next, `/timetable?month=${next}`],
+    [`/timetable?month=${today.slice(0, 7)}`, today.slice(0, 7), "/timetable"],
+    ["/timetable", today.slice(0, 7), "/timetable"],
+  ] as const) {
+    const html = await (await get(path)).text(), shared = sharedLink(html);
+    expect(shared.title).toBe(`${formatDay(toMs(`${month}-01`), { month: "long", year: "numeric" })} timetable, UWAIS Foundation`);
+    expect(shared.url).toBe(ORIGIN + address);
+    expect(html).toContain(`<link rel="canonical" href="${ORIGIN}${address}">`);
+  }
 });
 
 test("what the office types is shown as text and never run", async () => {
