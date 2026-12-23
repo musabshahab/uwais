@@ -154,7 +154,7 @@ footer b { color: var(--ink); font-size: 20px; }
 .months a:focus-visible { outline-offset: -3px; }
 
 .mbody { padding: 0 var(--pad); }
-/* The month's new times: one box on every screen, as wide as the row of today. */
+/* The month's new times: one box on every screen. On a computer it is as wide as the row of today. */
 .mnew { margin: 18px -14px 12px; padding: 0 14px; border-radius: 16px; background: var(--friday); font-variant-numeric: tabular-nums lining-nums; }
 p.mnew, .mnew summary { min-height: 52px; display: flex; align-items: center; justify-content: space-between; }
 p.mnew { flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; }
@@ -165,6 +165,8 @@ p.mnew > b { margin-right: 18px; }
 .mnew summary { margin: 0 -14px; padding: 0 14px; border-radius: 16px; cursor: pointer; list-style: none; }
 .mnew summary::-webkit-details-marker { display: none; }
 .mnew summary svg { flex: none; }
+/* Inside the title, clear of the names of the prayers below it. */
+.mnew summary:focus-visible { outline-offset: -3px; }
 .mnew[open] { padding-bottom: 6px; }
 .mnew[open] summary svg { transform: rotate(180deg); }
 .mnew table { width: 100%; table-layout: fixed; border-collapse: collapse; line-height: 1.15; }
@@ -212,7 +214,7 @@ p.mnew > b { margin-right: 18px; }
 .mt .ja small { display: block; font-size: 14px; font-weight: 700; line-height: 1; }
 .mt .new i:not(.vh) { background: var(--gold); color: #101a3a; border-radius: 9px; padding: 2px 8px; }
 .mt .new small { margin-top: 4px; }
-/* One bar behind a Jama’ah time, for as many days as it stays the same. It covers the line between two days. */
+/* One bar behind a prayer’s Jama’ah times, all the way down the month. It covers the line between two days. */
 .lane { position: absolute; left: 50%; right: 3px; top: 0; bottom: -1px; background: var(--lane); }
 .lane.s { top: 3px; border-radius: 13px 13px 0 0; }
 .lane.e { bottom: 3px; border-radius: 0 0 13px 13px; }
@@ -387,21 +389,38 @@ p.mnew > b { margin-right: 18px; }
 @media print {
   @page { size: A4 portrait; margin: 8mm 11mm; }
   [data-look] {
-    --pad: 0px; --land: #fff; --ink: #000; --soft: #333; --rule: #0003; --row: 6.4mm; --tall: 8mm;
+    --pad: 0px; --land: #fff; --ink: #000; --soft: #333; --rule: #0003; --row: 6.2mm; --tall: 7.8mm;
     --lane: #e6edf5; --friday: #eef1f4; --friday-lane: #cfdcea; --now: #fff; --now-lane: #e6edf5; --now-ink: #000; --now-soft: #333;
     color-scheme: light;
   }
   body { background: #fff; color: #000; }
-  .bar nav, .mnav, .months, .mhead #town, footer .links { display: none; }
+  .bar nav, .mnav, .months, .mhead #town, .mkey, footer .links { display: none !important; }
   .bar, .mhead { background: none; color: #000; }
   footer, footer b { color: #000; }
+  /* A month still fits on one sheet, with the mosque's details, and in colour. Only here: the dark land of the other pages would be printed too, under black text. */
+  [data-look] .bar, .mhead { padding: 0; }
+  [data-look] .name { min-height: 0; }
+  [data-look] footer { border: 0; padding: 2mm 0 0; font-size: 9.5pt; }
+  [data-look] footer b { display: none; }
+  .contact a { min-height: 0; }
+  .contact span { padding: 0; }
+  .mbody { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .mtitle { padding: 0; }
+  .mtitle > div { display: flex; width: 100%; justify-content: space-between; align-items: baseline; }
+  .mtitle h1 { font-size: 27pt; }
+  .mtitle p { font-size: 11pt; margin: 0; }
+  p.mnew { margin: 2mm 0 1mm; padding: 1mm 3mm; min-height: 0; font-size: 10.5pt; }
+  /* On paper nothing can be opened, and the table has the new times in gold. */
+  details.mnew { display: none; }
+  .mt thead th { position: static; font-size: 11.5pt; padding: 1mm 0 1.6mm; }
+  .mt tr { break-inside: avoid; }
+  .mt .new i:not(.vh) { padding: .6mm 1.2mm; }
+  .mnote { padding: 3mm 0 0; font-size: 9.5pt; }
   .w-d { width: 19mm; }
   .w-h { width: 23mm; }
   .w-s { width: 16mm; }
   .mt .c, .mt .d { font-size: 11.5pt; line-height: 1; }
+  .mt tbody .hj { font-size: 9.5pt; }
   .mt thead small { font-size: 8.5pt; }
   .mt .ja small { font-size: 7.5pt; }
-  p.mnew { margin-left: 0; margin-right: 0; min-height: 0; }
-  /* On paper nothing can be opened, and the table has the new times in gold. */
-  details.mnew { display: none; }
 }
