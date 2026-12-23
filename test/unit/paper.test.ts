@@ -103,6 +103,10 @@ describe("the sheet of a month", () => {
     const gap = without("2027-01-12", "2027-01-13");
     expect(sheetLanes(sheet("2027-01", gap)).slice(10, 12)).toEqual([["e", "e", "e", "e", "e"], ["s", "s", "s", "s", "s"]]);
     expect(sheetLanes(sheet("2027-01", gap))).toEqual(pageLanes("2027-01", gap));
+    // Nor is there a lane where only one time is missing.
+    const hole = timetable(rows.map((r) => (r.date === "2027-01-05" ? { ...r, asr_jamaat: null } : r)));
+    expect(sheetLanes(sheet("2027-01", hole)).slice(3, 6)).toEqual([["", "", "e", "", ""], ["", "", "", ""], ["", "", "s", "", ""]]);
+    expect(sheetLanes(sheet("2027-01", hole))).toEqual(pageLanes("2027-01", hole));
   });
 
   test("leaves out what isn’t known, and says so", () => {

@@ -560,6 +560,21 @@ for (const [name, change, site] of [
   });
 }
 
+test("no line shows through the printed lanes between two days", async ({ page }) => {
+  await everyMonth(page, {}, async (month) => {
+    await page.emulateMedia({ media: "print" });
+    const { lanes, open } = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll(".sheet tbody tr:not(.p-clocks)")].map((row) => [...row.querySelectorAll(".p-l")]);
+      const gaps = rows.flatMap((row, n) => row.flatMap((lane, i) =>
+        lane.classList.contains("p-e") ? [] : [{ line: `${n + 1}, lane ${i + 1}`, gap: rows[n + 1]![i]!.getBoundingClientRect().top - lane.getBoundingClientRect().bottom }]));
+      return { lanes: gaps.length, open: gaps.filter(({ gap }) => gap > 0.05) };
+    });
+    expect(lanes, month).toBeGreaterThan(40);
+    expect.soft(open, month).toEqual([]);
+    await page.emulateMedia({ media: null });
+  });
+});
+
 test("the browser’s own print menu prints the sheet, and only on paper", async ({ page }) => {
   await openAt(page, "/timetable?month=2027-03", "2027-01-15T20:00:00Z");
   await expect(page.locator("#paper")).toBeHidden();

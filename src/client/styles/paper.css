@@ -57,7 +57,8 @@
 .sheet .p-named { font-weight: 650; color: var(--black); }
 .sheet .p-j b { position: relative; top: -.2mm; display: block; font-size: 13.5pt; font-weight: 750; }
 .sheet .p-j small { position: absolute; left: 0; right: 0; bottom: .55mm; font-size: 7.8pt; font-weight: 650; }
-.sheet .p-l { position: absolute; left: 0; right: 0; top: 0; bottom: -.18mm; background: var(--lane); }
+/* It covers the line between two days, which the browser draws as thick as a whole pixel. */
+.sheet .p-l { position: absolute; left: 0; right: 0; top: 0; bottom: -1px; background: var(--lane); }
 .sheet .p-s { top: .35mm; border-top-left-radius: 2mm; border-top-right-radius: 2mm; }
 .sheet .p-e { bottom: .35mm; border-bottom-left-radius: 2mm; border-bottom-right-radius: 2mm; }
 /* Never higher than the lowest row, or a month with many of them would not fit. */
