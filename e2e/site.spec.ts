@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import type { DayTuple } from "../src/shared/times.ts";
 
 /* These read the timetable in the local database: run `npm run load -- seed/2026-12.csv seed/2027.csv` first.
@@ -85,14 +85,7 @@ for (const [name, path, before, after] of [
     await page.clock.fastForward(Date.parse(after) - Date.parse(before));
     await expect(ring).toHaveCount(0);
     await expect(page.locator("#disc")).toHaveCSS("opacity", "0");
-    if (path === "/") {
-      await expect(page.locator("#at")).toBeHidden();
-      await expect(page.locator("#drag")).toBeHidden();
-      // Moving back to Isha's time brings it back.
-      await page.locator("#scrub").fill(name === "in winter" ? "1125" : "1370");
-      await expect(page.locator("#at")).toHaveText(name === "in winter" ? "6:45 pm" : "10:50 pm");
-      expect(await x()).toBeLessThan(last - 20);
-    }
+    if (path === "/") await expect(page.locator("#at")).toBeHidden();
   });
 }
 
@@ -204,23 +197,57 @@ test("no two things on a page have the same name", async ({ page }) => {
   }
 });
 
-test("the sun can be moved, and goes back to now", async ({ page }) => {
+// Fingers that landed near the path while scrolling used to move the sun, and the countdown with it.
+test("the sun can’t be moved: the page always shows the present", async ({ page }) => {
   await openAt(page, "/", "2027-01-14T11:00:00Z");
-  await page.getByRole("button", { name: "Asr" }).click();
-  await page.clock.runFor(1500);
-  await expect(page.locator("#at")).toHaveText("1:52 pm");
-  await page.getByRole("button", { name: "Back to now" }).click();
-  await page.clock.runFor(1500);
+  const middle = async (what: Locator): Promise<[number, number]> => {
+    const { x, y, width, height } = (await what.boundingBox())!;
+    return [x + width / 2, y + height / 2];
+  };
+  const asr = await middle(page.locator("#under circle").nth(3));
+  for (const from of [await middle(page.locator("#disc")), asr, await middle(page.getByRole("columnheader", { name: "Asr" }))]) {
+    await page.mouse.click(...from);
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move(from[0] + 150, from[1], { steps: 3 });
+    await page.mouse.up();
+  }
+  await page.clock.runFor(2000);
   await expect(page.locator("#at")).toHaveText("11:00 am");
+  expect(await words(page)).toMatch(/^Dhuhr Jama’ah in 1\s?h 44\s?min \d\d\s?s$/);
+  await expect(page.getByRole("slider")).toHaveCount(0);
+  await expect(page.locator("main").getByRole("button")).toHaveText(["Day before", "Day after"]);
 });
 
-test("a moved sun goes back to now by itself, so that nobody finds an old countdown later", async ({ page }) => {
+test("another day can be looked at, with a way back to today", async ({ page }) => {
   await openAt(page, "/", "2027-01-14T11:00:00Z");
-  await page.getByRole("button", { name: "Asr" }).click();
-  await page.clock.runFor(1500);
-  await page.clock.fastForward(30_000);
-  await page.clock.runFor(1000);
-  await expect(page.locator("#at")).toHaveText("1:52 pm");
+  const back = page.getByRole("button", { name: "Back to today" });
+  await expect(back).toBeHidden();
+  await page.getByRole("button", { name: "Day after" }).click();
+  await page.getByRole("button", { name: "Day after" }).click();
+  expect(await words(page)).toBe("Saturday 16 January");
+  await expect(page).toHaveURL(/\?date=2027-01-16$/);
+  // The time of day goes on there too.
+  await page.clock.fastForward("02:00:00");
+  await expect(page.locator("#at")).toHaveText("1:00 pm");
+  await back.click();
+  expect(await words(page)).toMatch(/^Asr Jama’ah in 1\s?h /);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(back).toBeHidden();
+});
+
+test("on a small phone another day’s times fit on the screen too, and the sun stays clear of the way back", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await openAt(page, "/", "2027-06-16T11:00:00Z");
+  await page.getByRole("button", { name: "Day after" }).click();
+  const isha = (await page.locator('.ja[data-i="5"]').boundingBox())!;
+  expect(isha.y + isha.height).toBeLessThanOrEqual(667);
+  const sun = (await page.locator("#disc").boundingBox())!, back = (await page.getByRole("button", { name: "Back to today" }).boundingBox())!;
+  expect(sun.y).toBeGreaterThan(back.y + back.height);
+});
+
+test("the page moves on to a new day by itself", async ({ page }) => {
+  await openAt(page, "/", "2027-01-14T11:00:00Z");
   await page.clock.fastForward("24:00:00");
   await page.clock.runFor(3000);
   await expect(page.locator("#greg")).toHaveText("Friday 15 January");

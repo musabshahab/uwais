@@ -2,7 +2,6 @@ import { Timetable, whatsNext, type Day, type Next } from "../shared/day.ts";
 import { belowTheSky } from "../shared/below.ts";
 import { escape } from "../shared/html.ts";
 import { monthBody, monthHead, monthLinks, monthLook, pickMonth } from "../shared/month.ts";
-import { onPath } from "../shared/path.ts";
 import { gradient, paletteAt } from "../shared/sky.ts";
 import type { Payload, Site } from "../shared/site.ts";
 import { isRealDate, longDate, time12, toMs, ukClock } from "../shared/times.ts";
@@ -94,14 +93,14 @@ const LOGO = `<img src="/logo.svg" alt="" width="32" height="32">`;
 const bar = (site: Site, here: string): string =>
   `<header class="bar"><a class="name" href="/">${here === "/" ? LOGO : ""}<span>${escape(site.name)}</span></a><nav aria-label="Main">${nav(here)}</nav></header>`;
 
-function timesTable(day: Day, next: Next | null, buttons: boolean): string {
+function timesTable(day: Day, next: Next | null): string {
   const on = next?.ahead === 0 ? next.i : -1;
   const row = (cls: string, title: string, cell: (i: number) => string, role = "cell"): string =>
     `<div role="row"><span role="rowheader"${title ? "" : ' class="e"'}>${title}</span>${[0, 1, 2, 3, 4, 5].map((i) =>
       `<div role="${role}" class="c ${cls}${i === on ? " on" : ""}" data-i="${i}">${cell(i)}</div>`).join("")}</div>`;
   const time = (t: number | null | undefined): string => (t == null ? "" : time12(t));
   return `<div class="times" role="table" aria-label="Prayer times" id="times">${
-    row("hd", "", (i) => (buttons ? `<button type="button" data-go="${i}">${day.names[i]}</button>` : `<span>${day.names[i]}</span>`), "columnheader")}${
+    row("hd", "", (i) => `<span>${day.names[i]}</span>`, "columnheader")}${
     row("be", "Begins", (i) => time(day.begins[i]))}${row("ja", "Jama’ah", (i) => time(day.jamaat[i]))}</div>`;
 }
 
@@ -114,14 +113,13 @@ function scene(m: Moment, tv: boolean): string {
 ${tv ? "" : bar(m.site, "/")}
 <div class="say">
 ${tv ? `<p class="clock" id="clock">${clock}</p>` : ""}
-<div class="next"><h1><span id="what">${m.head.what}</span> <span id="until">${untilHtml(m.head)}</span></h1><p class="when" id="when">${m.head.detail}</p></div>
+<div class="next"><h1><span id="what">${m.head.what}</span> <span id="until">${untilHtml(m.head)}</span></h1><p class="when" id="when">${m.head.detail}</p>${tv ? "" : `<button type="button" id="back"${m.live ? " hidden" : ""}>Back to today</button>`}</div>
 <div class="day"><p><b id="greg">${longDate(m.day.ms)}</b><span id="hijri">${hijriText(m.day.ms, m.site.hijriShift)}</span></p>
 <svg id="moon" viewBox="-32 -32 64 64" role="img" aria-label="Tonight’s moon"></svg>
 ${tv ? "" : `<div class="step"><button type="button" id="before" data-s="‹" aria-label="Day before">Day before</button><button type="button" id="after" data-s="›" aria-label="Day after">Day after</button></div>`}</div>
 </div>
-<div class="arc" id="arc">${tv ? "" : `<input class="vh" id="scrub" type="range" min="0" max="1439" step="5" value="${Math.floor(m.minutes)}" aria-label="Time of day">`}
-<div id="ring"></div>${tv ? "" : `<div id="at"></div><div class="go"><span id="drag"${onPath(m.table, m.day.ms, m.minutes) == null ? " hidden" : ""}>Drag the sun, or</span><button type="button" id="play">Play the day</button><button type="button" id="now" hidden>Back to now</button></div>`}</div>
-<div class="land" id="land"><div id="pillar" hidden></div>${timesTable(m.day, m.next, !tv)}${tv ? `<p class="ticker" id="ticker"></p>` : ""}</div>
+<div class="arc" id="arc"><div id="ring"></div>${tv ? "" : `<div id="at"></div>`}</div>
+<div class="land" id="land"><div id="pillar" hidden></div>${timesTable(m.day, m.next)}${tv ? `<p class="ticker" id="ticker"></p>` : ""}</div>
 <svg id="under" aria-hidden="true"></svg>
 </section>`;
 }
