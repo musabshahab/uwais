@@ -39,7 +39,7 @@ function show(): void {
     setText($("hijri"), hijriText(ms, payload.site.hijriShift));
     document.querySelector(".hero")!.setAttribute("aria-label", chosen == null ? "Today" : longDate(ms));
     $<HTMLButtonElement>("before").disabled = !(ms > table.first);
-    $<HTMLButtonElement>("after").disabled = !(ms < table.last);
+    $<HTMLButtonElement>("after").disabled = !(ms < table.end(today));
     $("back").hidden = chosen == null;
   }
   drawn = { key, when: Date.now() };

@@ -36,7 +36,10 @@ export async function readVersion(db: D1Database): Promise<number> {
 // The same for every visitor and rebuilt whenever the version moves, so it is safe to keep between requests.
 let kept: { key: string; payload: Payload } | undefined;
 
-/** Everything the public pages show, from the start of the month before last to the end of next year. Whole months, because the month page prints them. */
+/**
+ * Everything the public pages show, from the start of the month before last to the end of next year, which visitors can
+ * turn to from December (see Timetable). Whole months, because the month page prints them.
+ */
 export async function readPayload(db: D1Database): Promise<Payload> {
   const version = await readVersion(db);
   const now = ukClock(Date.now()).day, today = toDate(now);

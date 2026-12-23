@@ -4,7 +4,7 @@ import year from "../../seed/2027.csv?raw";
 import { plan } from "../../src/shared/check.ts";
 import { Timetable, whatsNext } from "../../src/shared/day.ts";
 import { mergeSheets, readCsv, readSheet } from "../../src/shared/sheet.ts";
-import { DAY_MS, instant, isFriday, pack, toMs, ukClock, type DayRow } from "../../src/shared/times.ts";
+import { DAY_MS, instant, isFriday, pack, toDate, toMs, ukClock, type DayRow } from "../../src/shared/times.ts";
 import { comingJumuah, headline, hijriText, wait, type Wait } from "../../src/shared/words.ts";
 
 const rows = plan(new Map(), mergeSheets([december, year].map((csv) => readSheet({ name: "Seed", rows: readCsv(csv) }))).patches).rows;
@@ -180,5 +180,11 @@ describe("a day of the timetable", () => {
   test("its first and last days", () => {
     expect([table.first, table.last]).toEqual([toMs("2026-12-22"), toMs("2027-12-31")]);
     expect(timetable([]).empty).toBe(true);
+  });
+
+  test("the last day visitors can turn to", () => {
+    const end = (today: string): string => toDate(table.end(toMs(today)));
+    expect(["2026-01-01", "2026-11-30", "2026-12-01", "2026-12-31", "2027-01-01", "2027-12-31"].map(end)).toEqual(["2026-12-31", "2026-12-31", "2027-12-31", "2027-12-31", "2027-12-31", "2027-12-31"]);
+    expect(timetable([]).end(toMs("2027-01-01"))).toBeNaN();
   });
 });

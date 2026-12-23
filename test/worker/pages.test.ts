@@ -1,4 +1,5 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import type { Payload } from "../../src/shared/site.ts";
 import { addDays, formatDay, toDate, toMs, ukClock } from "../../src/shared/times.ts";
 import { daysFrom, get, ORIGIN, save, send, times } from "./visitor.ts";
 
@@ -6,7 +7,7 @@ const PAGES = ["/", "/timetable", "/tv"];
 const today = toDate(ukClock(Date.now()).day);
 
 /** What the page's own script reads. */
-const dataOf = (html: string): unknown => JSON.parse(/<script type="application\/json" id="data">(.*?)<\/script>/s.exec(html)![1]!);
+const dataOf = (html: string): Payload => JSON.parse(/<script type="application\/json" id="data">(.*?)<\/script>/s.exec(html)![1]!) as Payload;
 
 /** What WhatsApp and other apps show of a link to the page. */
 const sharedLink = (html: string): Record<string, string> =>
@@ -38,18 +39,32 @@ test("a shared link introduces the mosque, and doesn’t hold times that are old
 });
 
 test("a shared month is that month, and this month is the plain address, whichever way it was opened", async () => {
-  await save(daysFrom(today, 60));
-  const next = addDays(today, 45).slice(0, 7);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime("2027-03-10T12:00:00Z");
+  await save(daysFrom("2027-03-10", 60));
   for (const [path, month, address] of [
-    [`/timetable?month=${next}&from=chat`, next, `/timetable?month=${next}`],
-    [`/timetable?month=${today.slice(0, 7)}`, today.slice(0, 7), "/timetable"],
-    ["/timetable", today.slice(0, 7), "/timetable"],
+    ["/timetable?month=2027-04&from=chat", "2027-04", "/timetable?month=2027-04"],
+    ["/timetable?month=2027-03", "2027-03", "/timetable"],
+    ["/timetable", "2027-03", "/timetable"],
   ] as const) {
     const html = await (await get(path)).text(), shared = sharedLink(html);
     expect(shared.title).toBe(`${formatDay(toMs(`${month}-01`), { month: "long", year: "numeric" })} timetable, UWAIS Foundation`);
     expect(shared.url).toBe(ORIGIN + address);
     expect(html).toContain(`<link rel="canonical" href="${ORIGIN}${address}">`);
   }
+});
+
+test("visitors can turn to next year from 1 December on a UK clock, and every page has its times before that", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  await save(daysFrom("2027-11-01", 100));
+  const january = async (): Promise<[title: string, link: boolean, data: boolean]> => {
+    const html = await (await get("/timetable?month=2028-01")).text();
+    return [/<title>(\S+ \d+)/.exec(html)![1]!, html.includes('data-month="2028-01"'), dataOf(html).days.some(([date]) => date === "2028-01-01")];
+  };
+  vi.setSystemTime("2027-11-30T23:59:00Z");
+  expect(await january()).toEqual(["December 2027", false, true]);
+  vi.setSystemTime("2027-12-01T00:01:00Z");
+  expect(await january()).toEqual(["January 2028", true, true]);
 });
 
 test("what the office types is shown as text and never run", async () => {

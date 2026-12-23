@@ -177,7 +177,7 @@ export async function timetablePage(c: C): Promise<Response> {
     main: `<div class="mhead"><svg id="town" aria-hidden="true" viewBox="0 20 2200 140" preserveAspectRatio="xMidYMax slice"></svg>${bar(payload.site, "/timetable")}
 <div class="mtitle"><div><h1 id="mname">${title}</h1><p id="msub">${note}</p></div>
 <div class="mnav"><button type="button" id="mprev" aria-label="Previous month">${ARROW("M15 5l-7 7 7 7")}</button><button type="button" id="mnext" aria-label="Next month">${ARROW("M9 5l7 7-7 7")}</button><button type="button" id="mtoday">Go to today</button><button type="button" id="mprint">Print</button></div></div>
-<nav class="months" id="months" aria-label="Months">${monthLinks(table, month)}</nav></div>
+<nav class="months" id="months" aria-label="Months">${monthLinks(table, month, clock.day)}</nav></div>
 <div class="mbody" id="mbody">${monthBody(table, month, clock.day, shift)}</div>`,
     footer: foot(payload.site),
     data: payload,

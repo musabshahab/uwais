@@ -30,10 +30,10 @@ function show(): void {
   // The Share button of a phone's browser may send this address, and not the one in its bar.
   document.querySelector<HTMLLinkElement>("link[rel=canonical]")!.href = location.origin + monthPath(month, today);
   $<HTMLButtonElement>("mprev").disabled = table.empty || month <= monthOf(table.first);
-  $<HTMLButtonElement>("mnext").disabled = table.empty || month >= monthOf(table.last);
+  $<HTMLButtonElement>("mnext").disabled = table.empty || month >= monthOf(table.end(today));
 
   const months = $("months");
-  setHtml(months, monthLinks(table, month));
+  setHtml(months, monthLinks(table, month, today));
   const on = months.querySelector<HTMLElement>("[aria-current]");
   // The row of months is wider than a phone.
   if (on) months.scrollLeft = on.offsetLeft - (months.clientWidth - on.offsetWidth) / 2;

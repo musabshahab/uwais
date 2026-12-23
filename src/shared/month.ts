@@ -12,11 +12,11 @@ export const addMonths = (ms: number, n: number): number => {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1);
 };
 
-/** The month asked for, kept inside the timetable, or this month when nothing usable was asked. */
+/** The month asked for, kept inside what visitors can turn to, or this month when nothing usable was asked. */
 export function pickMonth(table: Timetable, asked: string | null, today: number): number {
   const want = asked && /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) ? toMs(asked + "-01") : monthOf(today);
   if (table.empty) return monthOf(today);
-  return Math.min(monthOf(table.last), Math.max(monthOf(table.first), want));
+  return Math.min(monthOf(table.end(today)), Math.max(monthOf(table.first), want));
 }
 
 /** Where a month is found. This month has the page's plain address, which moves on to the next one by itself. */
@@ -41,11 +41,11 @@ export function monthHead(table: Timetable, month: number, shift: number): { tit
   return { title: formatDay(month, { month: "long", year: "numeric" }), note: `${a.month === z.month ? "" : `${from} and `}${z.month} ${z.year}` };
 }
 
-/** Every month of the timetable, as links, so that they work before the page's script does. */
-export function monthLinks(table: Timetable, month: number): string {
+/** Every month that visitors can turn to, as links, so that they work before the page's script does. */
+export function monthLinks(table: Timetable, month: number, today: number): string {
   if (table.empty) return "";
   let html = "";
-  for (let m = monthOf(table.first); m <= monthOf(table.last); m = addMonths(m, 1)) {
+  for (let m = monthOf(table.first); m <= monthOf(table.end(today)); m = addMonths(m, 1)) {
     const year = !html || new Date(m).getUTCMonth() === 0;
     html += `<a href="/timetable?month=${monthKey(m)}" data-month="${monthKey(m)}"${m === month ? ' aria-current="true"' : ""}>${formatDay(m, { month: "short", ...(year && { year: "numeric" }) })}</a>`;
   }
