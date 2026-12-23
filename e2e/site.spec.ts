@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
-import type { DayTuple } from "../src/shared/times.ts";
+import { Timetable } from "../src/shared/day.ts";
+import { monthBody } from "../src/shared/month.ts";
+import { toMs, type DayTuple } from "../src/shared/times.ts";
 
 /* These read the timetable in the local database: run `npm run load -- seed/2026-12.csv seed/2027.csv` first.
    The browser is set to Tokyo (playwright.config.ts), so any time that ignored the UK clock would show. */
@@ -436,6 +438,7 @@ for (const [name, change, site] of [
   ["with the mosque’s address", (days: DayTuple[]) => days, CONTACT],
   // This name once reached the year of December 2026, which is larger there. With an address on it, it is not.
   ["with a long name", (days: DayTuple[]) => days, { name: "Uwais Foundation Leicester" }],
+  ["with a long name in capitals", (days: DayTuple[]) => days, { name: "MUHAMMADI COMMUNITY FOUNDATION" }],
   // Seven lines, the most that keep their size.
   ["with a long address", (days: DayTuple[]) => days, { ...CONTACT, address: LONG }],
   // As long as /admin lets them be. The name once reached the sun of the summer, and the address the last day of October 2027.
@@ -500,9 +503,14 @@ test("the browser’s own print menu prints the sheet, and only on paper", async
 test("without a script, the month page is printed inside the paper’s margins, light even at night", async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false }), page = await context.newPage();
   await page.route("**/timetable?*", async (route) => {
-    const response = await route.fetch();
+    const response = await route.fetch(), month = new URL(route.request().url()).searchParams.get("month")!;
+    // Without a script, the table is the server's. This one has the same days whatever the date is, and none of them is today.
+    const table = monthBody(new Timetable({ days: timetable }), toMs(month + "-01"), 0, 0);
     const contact = `<p class="contact"><span>${CONTACT.address}</span><a href="tel:0">${CONTACT.phone}</a><a href="mailto:0">${CONTACT.email}</a></p>`;
-    await route.fulfill({ response, body: (await response.text()).replace(/data-look="\w+"/, 'data-look="night"').replace(/(?<=<footer>.*?<\/b>)/s, contact) });
+    const html = (await response.text()).replace(/data-look="\w+"/, 'data-look="night"').replace(/(?<=<footer>.*?<\/b>)/s, contact);
+    const body = html.replace(/(?<=<div class="mbody" id="mbody">).*?(?=<\/div>\s*<\/main>)/s, () => table);
+    expect(body).toContain(table);
+    await route.fulfill({ response, body });
   });
   await page.goto("http://127.0.0.1:8787/timetable?month=2027-03");
   await page.emulateMedia({ media: "print" });
@@ -524,7 +532,7 @@ test("without a script, the month page is printed inside the paper’s margins, 
     range.selectNodeContents(row.querySelector(".hj")!);
     return row.querySelector(".be")!.getBoundingClientRect().left - range.getBoundingClientRect().right;
   }));
-  expect(room).toHaveLength(31);
+  expect(room, "the days of May, as the page was sent").toHaveLength(31);
   expect(Math.min(...room)).toBeGreaterThan(4);
   await context.close();
 });
@@ -539,7 +547,7 @@ test("the home page prints black on white, with the name of the mosque", async (
   await expect(page.locator("footer b")).toBeVisible();
   await expect(page.locator("footer b")).toHaveCSS("color", "rgb(0, 0, 0)");
   const left = (selector: string): Promise<number> => page.locator(selector).first().evaluate((e) => e.getBoundingClientRect().left);
-  expect(Math.abs((await left(".name")) - (await left("h1")))).toBeLessThan(2);
+  for (const name of [".name", "footer b"]) expect(Math.abs((await left(name)) - (await left("h1"))), name).toBeLessThan(2);
 });
 
 test("no two times of the month touch each other, however wide the page is", async ({ page }) => {

@@ -169,6 +169,13 @@ function linesOf(text: string): number {
   return lines;
 }
 
+/** How large the mosque's name is, in points. A long one is smaller, or its last line would reach the sun of the summer. */
+function nameSize(name: string): number {
+  // A capital is about as wide as 1.3 other letters.
+  const wide = [...name].reduce((sum, letter) => sum + (letter === letter.toLowerCase() ? 1 : 1.3), 0);
+  return wide < 36 ? 15 : wide < 66 ? 12 : 10.5;
+}
+
 /** The sheet, or nothing for a month without times. */
 export function paper(table: Timetable, month: number, site: Site, host: string): string {
   const days = daysIn(table, month);
@@ -187,7 +194,7 @@ export function paper(table: Timetable, month: number, site: Site, host: string)
   return `<style>@page{size:A4 portrait;margin:0}</style><div class="sheet${head > 80 ? " p-few" : ""}" style="--row:${row.toFixed(3)}mm;--fri:${(row + FRIDAY).toFixed(3)}mm">
 <div class="p-head" style="height:${head.toFixed(2)}mm">${picture(days, head, title.length > 11)}
 <p class="p-month"><b>${name}</b> ${year}</p><p class="p-hijri">${note.replace(" and ", " and<br>")}</p>
-<p class="p-name${site.name.length >= 40 ? " p-long" : ""}">${escape(site.name)}<img src="/logo.svg" alt=""></p></div>
+<p class="p-name" style="font-size:${nameSize(site.name)}pt">${escape(site.name)}<img src="/logo.svg" alt=""></p></div>
 ${times(table, days, site.hijriShift)}
 <div class="p-foot${tight ? " p-tight" : ""}"><p>${left.join("<br>")}</p><p>${right.map(escape).join("<br>")}</p></div></div>`;
 }
