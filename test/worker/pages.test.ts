@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { addDays, toDate, ukClock } from "../../src/shared/times.ts";
+import { addDays, formatDay, toDate, toMs, ukClock } from "../../src/shared/times.ts";
 import { daysFrom, get, ORIGIN, save, send, times } from "./visitor.ts";
 
 const PAGES = ["/", "/timetable", "/tv"];
@@ -37,11 +37,19 @@ test("a shared link introduces the mosque, and doesn’t hold times that are old
   expect(html).toMatch(/<meta name="description" content="Jama’ah times for .*?: Fajr 7:00 am, /);
 });
 
-test("a shared month is that month, and not the one the address stands for on its own", async () => {
+test("a shared month is that month, and this month is the plain address, whichever way it was opened", async () => {
   await save(daysFrom(today, 60));
-  const next = addDays(today, 45).slice(0, 7), shared = sharedLink(await (await get(`/timetable?month=${next}`)).text());
-  expect(shared.title).toContain(new Date(`${next}-01`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }));
-  expect(shared).not.toHaveProperty("url");
+  const next = addDays(today, 45).slice(0, 7);
+  for (const [path, month, address] of [
+    [`/timetable?month=${next}&from=chat`, next, `/timetable?month=${next}`],
+    [`/timetable?month=${today.slice(0, 7)}`, today.slice(0, 7), "/timetable"],
+    ["/timetable", today.slice(0, 7), "/timetable"],
+  ] as const) {
+    const html = await (await get(path)).text(), shared = sharedLink(html);
+    expect(shared.title).toBe(`${formatDay(toMs(`${month}-01`), { month: "long", year: "numeric" })} timetable, UWAIS Foundation`);
+    expect(shared.url).toBe(ORIGIN + address);
+    expect(html).toContain(`<link rel="canonical" href="${ORIGIN}${address}">`);
+  }
 });
 
 test("what the office types is shown as text and never run", async () => {

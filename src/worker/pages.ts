@@ -1,7 +1,7 @@
 import { Timetable, whatsNext, type Day, type Next } from "../shared/day.ts";
 import { belowTheSky } from "../shared/below.ts";
 import { escape } from "../shared/html.ts";
-import { monthBody, monthHead, monthLinks, monthLook, pickMonth } from "../shared/month.ts";
+import { monthBody, monthHead, monthLinks, monthLook, monthPath, pickMonth } from "../shared/month.ts";
 import { gradient, paletteAt } from "../shared/sky.ts";
 import type { Payload, Site } from "../shared/site.ts";
 import { isRealDate, longDate, time12, toMs, ukClock } from "../shared/times.ts";
@@ -19,6 +19,8 @@ interface Fill {
   description: string;
   /** What a shared link says, when that isn’t the title and description. Chats keep it for good, so it can’t hold today’s times. */
   shared?: { title: string; description: string };
+  /** The page's own address, when what it shows depends on more than the path. */
+  path?: string;
   main: string;
   footer?: string;
   /** Style for the root element: the colours of this moment, so the page never flashes. */
@@ -34,16 +36,15 @@ async function send(c: C, file: string, fill: Fill): Promise<Response> {
   const shell = await c.env.ASSETS.fetch(new URL(file, c.req.url));
   if (!shell.ok) throw new Error(`The page file ${file} is missing from the build (${shell.status})`);
   const { title, description } = fill.shared ?? fill;
-  const { origin, pathname } = new URL(c.req.url), address = `${origin}${escape(pathname)}`;
+  const { origin, pathname } = new URL(c.req.url), address = origin + escape(fill.path ?? pathname);
   const rewriter = new HTMLRewriter()
     .on("title", { element: (e) => void e.setInnerContent(fill.title) })
     .on("head", {
       element: (e) => void e.append(
         `<meta name="description" content="${escape(fill.description)}"><link rel="canonical" href="${address}">` +
         `<meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}">` +
-        `<meta property="og:type" content="website"><meta property="og:image" content="${origin}/icons/link-preview.png">` +
-        // WhatsApp asks for this. The month page goes without, or Facebook would show this month for every other one.
-        (fill.shared ? `<meta property="og:url" content="${address}">` : "") +
+        `<meta property="og:type" content="website"><meta property="og:url" content="${address}">` +
+        `<meta property="og:image" content="${origin}/icons/link-preview.png">` +
         `<meta name="twitter:card" content="summary_large_image">`, { html: true }),
     })
     .on("main", { element: (e) => void e.setInnerContent(fill.main, { html: true }) })
@@ -171,6 +172,7 @@ export async function timetablePage(c: C): Promise<Response> {
   return send(c, "/timetable", {
     title: `${title} timetable, ${payload.site.name}`,
     description: `Beginning and Jama’ah times for every day of ${title}.`,
+    path: monthPath(month, clock.day),
     look: monthLook(table.day(clock.day), clock.minutes),
     main: `<div class="mhead"><svg id="town" aria-hidden="true" viewBox="0 20 2200 140" preserveAspectRatio="xMidYMax slice"></svg>${bar(payload.site, "/timetable")}
 <div class="mtitle"><div><h1 id="mname">${title}</h1><p id="msub">${note}</p></div>

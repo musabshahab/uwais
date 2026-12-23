@@ -366,10 +366,14 @@ test("a month can be picked from the row of months", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await openAt(page, "/timetable", "2027-01-15T11:00:00Z");
   const title = page.getByRole("heading", { level: 1 }), months = page.locator("#months");
+  // What a phone's Share button sends has to keep up with the month.
+  const address = page.locator("link[rel=canonical]");
+  await expect(address).toHaveAttribute("href", /\/timetable$/);
   await expect(months.locator("a")).toHaveCount(13);
   await months.getByRole("link", { name: "Oct" }).click();
   await expect(title).toHaveText("October 2027");
   await expect(page).toHaveURL(/month=2027-10$/);
+  await expect(address).toHaveAttribute("href", page.url());
   const picked = months.locator("[aria-current]");
   await expect(picked).toHaveText("Oct");
   await expect(picked).toBeFocused();
@@ -378,6 +382,7 @@ test("a month can be picked from the row of months", async ({ page }) => {
   await picked.click();
   await page.goBack();
   await expect(title).toHaveText("January 2027");
+  await expect(address).toHaveAttribute("href", /\/timetable$/);
   await page.goForward();
   await expect(title).toHaveText("October 2027");
   await page.getByRole("button", { name: "Go to today" }).click();
