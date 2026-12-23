@@ -466,18 +466,79 @@ test("the month is light while the sun is up, and dark from Maghrib", async ({ p
   await expect.poll(paper).toBe(dark);
 });
 
-test("the month lists its new times, folded on a phone when there are many", async ({ page }) => {
+test("the month lists its new times in the same folding box on every screen", async ({ page }) => {
   await openAt(page, "/timetable?month=2027-03", "2027-01-15T11:00:00Z");
-  const list = page.locator("p.mnew"), folded = page.locator("details.mnew");
+  const list = page.locator(".mnew"), title = list.getByText("New Jama’ah times on 5 days");
   await expect(page.locator(".mt .new")).toHaveCount(11);
   await expect(list.locator(".pill")).toHaveCount(11);
-  await expect(list).toBeVisible();
-  await expect(folded).toBeHidden();
-  await page.setViewportSize({ width: 390, height: 800 });
-  await expect(list).toBeHidden();
-  await expect(folded.locator(".pill").first()).toBeHidden();
-  await folded.getByText("New Jama’ah times on 5 days").click();
-  await expect(folded.locator(".pill").last()).toBeVisible();
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(list.locator(".pill").first()).toBeHidden();
+    await title.click();
+    await expect(list.locator(".pill").last()).toBeVisible();
+    await title.click();
+  }
+  // Someone who opened it goes through the months with it open, also past one that has no new times.
+  await title.click();
+  const months = page.getByRole("navigation", { name: "Months" });
+  await months.getByRole("link", { name: "Dec 2026" }).click();
+  await expect(list).toHaveText("No Jama’ah changes this month" + "Next: Fri 15 Jan Asr 2:45");
+  await months.getByRole("link", { name: "Aug" }).click();
+  await expect(list.getByRole("columnheader")).toHaveText(["Date", "Fajr", "Asr", "Isha"]);
+  await expect(list.getByRole("row", { name: "Fri 20" }).getByRole("cell")).toHaveText(["5:00", "no change", "no change"]);
+});
+
+test("the list of new times stays open when changed times arrive", async ({ page }) => {
+  await openAt(page, "/timetable?month=2027-01", "2027-01-15T11:00:00Z");
+  // The page says which times it has. Without that, the server sends all of them. The twelfth value of a day is the Isha Jama’ah.
+  await page.route("**/api/times*", (route) => answer(route, async (times) => ({
+    version: times.version + 1, now: await page.evaluate(() => Date.now()),
+    days: timetable.map((day) => (day[0] === "2027-01-20" ? (day.with(11, (day[11] as number) + 15) as DayTuple) : day)),
+  }), new URL("/api/times", page.url()).href));
+  const list = page.locator(".mnew");
+  await list.getByText("New Jama’ah times on 3 days").click();
+  await page.clock.runFor(10 * 60_000);
+  // Isha is new on the 20th, and back to what it was on the 21st.
+  await expect(list.locator("summary")).toHaveText("New Jama’ah times on 5 days");
+  await expect(list.locator(".pill").last()).toBeVisible();
+});
+
+test("the list of new times stands in straight columns, however wide the page is", async ({ page }) => {
+  await openAt(page, "/timetable?month=2027-04", "2027-01-15T11:00:00Z");
+  const title = page.locator(".mnew summary");
+  await title.focus();
+  await page.keyboard.press("Enter");
+  for (const width of [300, 320, 360, 390, 600, 960, 961, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const crooked = await page.evaluate(() => {
+      const box = (e: Element): DOMRect => {
+        const range = document.createRange();
+        range.selectNodeContents(e);
+        return range.getBoundingClientRect();
+      };
+      const [head, ...lines] = [...document.querySelectorAll<HTMLTableRowElement>(".mnew tr")], middle = (r: DOMRect): number => r.left + r.width / 2;
+      return lines.flatMap((line) => [...line.cells].slice(1).flatMap((cell, n) => {
+        const pill = cell.querySelector(".pill"), at = pill?.getBoundingClientRect();
+        if (!pill || !at) return [];
+        const before = n ? cell.previousElementSibling!.getBoundingClientRect().right : box(line.cells[0]!.querySelector("b")!).right;
+        const wrong = [
+          Math.abs(middle(at) - middle(box(head!.cells[n + 1]!))) > 1 && "not under its name",
+          box(pill).width > at.width && "wider than its patch",
+          at.left < before + 1 && "touches what stands before it",
+          Math.abs(line.offsetHeight - lines[0]!.offsetHeight) > 1 && "in a line of another height",
+        ];
+        return wrong.filter((w) => w).map((w) => `${line.cells[0]!.textContent} ${pill.textContent}: ${w}`);
+      }));
+    });
+    expect(crooked, `${width} px`).toEqual([]);
+    const ring = await title.evaluate((e) => {
+      const { outlineStyle, outlineOffset, outlineWidth } = getComputedStyle(e), names = document.querySelector(".mnew thead th")!.getBoundingClientRect();
+      return { outlineStyle, over: e.getBoundingClientRect().bottom + parseFloat(outlineOffset) + parseFloat(outlineWidth) - names.top };
+    });
+    expect(ring.outlineStyle, `${width} px`).toBe("solid");
+    expect(ring.over, `the ring over the names at ${width} px`).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${width} px`).toBe(true);
+  }
 });
 
 const CONTACT = { address: "12 Example Road, Example Town, Leicester LE5 0AA", phone: "0116 496 0000", email: "office@example.org" };
@@ -588,6 +649,8 @@ test("without a script, the month page is printed inside the paper’s margins, 
   await expect(page.locator("#mt")).toBeVisible();
   await expect(page.locator("#paper")).toBeHidden();
   await expect(page.locator(".mt .lane").first()).toHaveCSS("background-color", "rgb(230, 237, 245)");
+  // The list of new times can’t be opened on paper.
+  await expect(page.locator(".mnew")).toBeHidden();
   await expect(page.locator(".mt")).toHaveCSS("print-color-adjust", "exact");
   await expect(page.locator(".mnav")).toBeHidden();
   await expect(page.locator(".contact a")).toHaveCount(2);

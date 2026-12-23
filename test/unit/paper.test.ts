@@ -22,7 +22,8 @@ const without = (...dates: string[]): Timetable => timetable(rows.filter((r) => 
 /** Where each lane of a row starts and ends, such as "se" for a time of one day, for the sheet and for the page. */
 const lanes = (row: string, lane: RegExp): string[] => [...row.matchAll(lane)].map(([, start, end]) => (start ? "s" : "") + (end ? "e" : ""));
 const sheetLanes = (html: string): string[][] => bodyRows(html).filter((row) => !row.includes('class="p-clocks"')).map((row) => lanes(row, /<i class="p-l( p-s)?( p-e)?">/g));
-const pageLanes = (month: string, on = table): string[][] => bodyRows(monthBody(on, toMs(month + "-01"), 0, 0)).map((row) => lanes(row, /<i class="lane( s)?( e)?">/g));
+/** From the month's own table. The list of new times above it is one too. */
+const pageLanes = (month: string, on = table): string[][] => bodyRows(monthBody(on, toMs(month + "-01"), 0, 0).split('id="mt"')[1]!).map((row) => lanes(row, /<i class="lane( s)?( e)?">/g));
 const notes = (html: string): string => part(html, '<div class="p-foot">', "</div>");
 const picture = (html: string): string => part(html, "</defs>", "</svg>");
 const bodyRows = (html: string): string[] => html.split("<tbody>")[1]!.split("</tbody>")[0]!.split("</tr>").filter(Boolean);

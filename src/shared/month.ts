@@ -75,47 +75,49 @@ export function isNew(table: Timetable, day: Day, i: number): boolean {
   return false;
 }
 
-interface News {
-  ms: number;
-  times: { name: string; time: Minutes }[];
-}
+const HEADINGS = ["Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"];
 
-function newsOf(table: Timetable, day: Day): News | null {
-  const times = COLUMNS.filter((i) => isNew(table, day, i)).map((i) => ({ name: day.names[i]!, time: day.jamaat[i]! }));
-  return times.length ? { ms: day.ms, times } : null;
-}
+/** The prayers that get a new Jama’ah time on this day. */
+const newOn = (table: Timetable, day: Day): number[] => COLUMNS.filter((i) => isNew(table, day, i));
 
-const newsLine = ({ ms, times }: News, date: Intl.DateTimeFormatOptions): string =>
-  `<b>${formatDay(ms, { weekday: "short", day: "numeric", ...date })}</b> ${times.map((t) => `<span class="nw">${t.name} <i class="pill">${time12(t.time)}</i></span>`).join(" ")}`;
+const pill = (day: Day, i: number): string => `<i class="pill">${time12(day.jamaat[i]!)}</i>`;
 
-/** More days than this fold into one line on a phone, so that the month itself comes first. */
-const FOLD = 3;
-/** More dates and times than this fold on every screen. */
-const MANY = 20;
-
+/**
+ * The month's new times, in a box that is the same on every screen and in every month. It opens to a small table, with
+ * a column for every prayer that gets a new time in this month, and a dot where that prayer keeps its time.
+ */
 function newsHtml(table: Timetable, days: Day[]): string {
-  const news = days.map((day) => newsOf(table, day)).filter((n) => n != null);
-  if (news.length) {
-    const lines = news.map((n) => `<span>${newsLine(n, {})}</span>`).join(""), many = news.reduce((sum, n) => sum + 1 + n.times.length, 0) > MANY;
-    const list = `<p class="mnew${news.length > FOLD ? " wide" : ""}"><b>New Jama’ah times</b>${lines}</p>`;
-    const folded = `<details class="mnew${many ? " many" : ""}"><summary><b>New Jama’ah times</b> on ${news.length} days<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></summary>${lines}</details>`;
-    return (many ? "" : list) + (many || news.length > FOLD ? folded : "");
-  }
+  const news = days.map((day) => ({ day, on: newOn(table, day) })).filter(({ on }) => on.length);
+  if (!news.length) return noNews(table, days);
+  const columns = COLUMNS.filter((i) => news.some(({ on }) => on.includes(i))).map((i) => {
+    // A month in which only Jumu’ah gets a new time says so on top. When Dhuhr does too, the word stands under the time.
+    const names = new Set(news.filter(({ on }) => on.includes(i)).map(({ day }) => day.names[i]!));
+    return { i, name: names.size === 1 ? [...names][0]! : HEADINGS[i]! };
+  });
+  const cell = (day: Day, i: number, name: string): string =>
+    day.names[i] === name || i !== DHUHR ? `<td>${pill(day, i)}</td>` : `<td class="two">${pill(day, i)}<small>${day.names[i]}</small></td>`;
+  const lines = news.map(({ day, on }) => `<tr><th scope="row"><span class="wd">${formatDay(day.ms, { weekday: "short" })}</span> <b>${new Date(day.ms).getUTCDate()}</b></th>` +
+    columns.map(({ i, name }) => (on.includes(i) ? cell(day, i, name) : '<td class="same"><i class="vh">no change</i></td>')).join("") + "</tr>").join("");
+  return `<details class="mnew"><summary><span><b>New Jama’ah times</b> on ${news.length} day${news.length === 1 ? "" : "s"}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></summary>
+<table><colgroup><col class="w-n">${columns.map(() => "<col>").join("")}</colgroup><thead><tr><th scope="col">Date</th>${columns.map(({ name }) => `<th scope="col">${name}</th>`).join("")}</tr></thead><tbody>${lines}</tbody></table></details>`;
+}
+
+function noNews(table: Timetable, days: Day[]): string {
   // Times can be added before their Jama’ah times are, and those days say nothing about changes.
   const without = days.filter((day) => COLUMNS.some((i) => i !== SUNRISE && day.jamaat[i] == null)).length;
   const none = without === days.length && days.every((day) => day.jamaat.every((t) => t == null));
-  const said = none ? "<b>The Jama’ah times for this month haven’t been added yet.</b>"
-    : without ? "<b>Some Jama’ah times for this month haven’t been added yet.</b>"
-    : '<b>No Jama’ah changes this month.</b><span class="wide"> Only Maghrib moves, with the sunset.</span>';
+  const said = without ? `${none ? "The" : "Some"} Jama’ah times for this month haven’t been added yet` : "No Jama’ah changes this month";
   // The next change after this month, so that nobody is caught out by the first Friday of the next one.
-  let next: News | null = null;
-  for (let ms = days[days.length - 1]!.ms + DAY_MS; !next && ms <= table.last; ms += DAY_MS) next = newsOf(table, table.day(ms));
-  return `<p class="mnew"><span>${said}</span>${next ? `<span>Next change: ${newsLine(next, { month: "short" })}</span>` : ""}</p>`;
+  let next = "";
+  for (let ms = days[days.length - 1]!.ms + DAY_MS; !next && ms <= table.last; ms += DAY_MS) {
+    const day = table.day(ms), on = newOn(table, day);
+    if (on.length) next = `<span>Next: <b>${formatDay(ms, { weekday: "short", day: "numeric", month: "short" })}</b> ${on.map((i) => `<span class="nw">${day.names[i]} ${pill(day, i)}</span>`).join(" ")}</span>`;
+  }
+  return `<p class="mnew"><b>${said}</b>${next}</p>`;
 }
 
 /* ---------- the table ---------- */
 
-const HEADINGS = ["Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"];
 const HEAD = `<colgroup><col class="w-d"><col class="w-h"><col><col class="w-s"><col><col><col><col></colgroup>
 <thead><tr><th scope="col">Date</th><th scope="col" class="hj">Hijri</th>${HEADINGS.map((name, i) =>
   `<th scope="col">${name}${i === SUNRISE ? "" : "<small><span>Begins</span> <b>Jama’ah</b></small>"}</th>`).join("")}</tr></thead>`;

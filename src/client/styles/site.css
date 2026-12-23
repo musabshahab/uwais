@@ -154,19 +154,36 @@ footer b { color: var(--ink); font-size: 20px; }
 .months a:focus-visible { outline-offset: -3px; }
 
 .mbody { padding: 0 var(--pad); }
-.mnew { display: flex; flex-wrap: wrap; align-items: center; padding: 18px 0 8px; }
-.mnew > b, .mnew > span { margin: 4px 18px 4px 0; }
-.mnew span b, .mnew summary b { margin-right: 5px; }
+/* The month's new times: one box on every screen. On a computer it is as wide as the row of today. */
+.mnew { margin: 18px -14px 12px; padding: 0 14px; border-radius: 16px; background: var(--friday); font-variant-numeric: tabular-nums lining-nums; }
+p.mnew, .mnew summary { min-height: 52px; display: flex; align-items: center; justify-content: space-between; }
+p.mnew { flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; }
+p.mnew > b { margin-right: 18px; }
 .nw { white-space: nowrap; margin-right: 8px; }
-.pill { font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums lining-nums; background: var(--gold); color: #101a3a; border-radius: 9px; padding: 1px 8px; margin-left: 4px; }
-/* A long list folds on a phone, and a very long one everywhere. */
-details.mnew, .mkey { display: none; }
-details.many { display: block; }
-details.mnew > span { display: inline-block; margin: 10px 18px 0 0; }
-.mnew summary { display: flex; align-items: center; min-height: 44px; margin: -8px 0; cursor: pointer; list-style: none; }
+.nw:last-child { margin-right: 0; }
+.pill { font-style: normal; font-weight: 800; background: var(--gold); color: #101a3a; border-radius: 9px; padding: 1px 8px; margin-left: 4px; }
+.mnew summary { margin: 0 -14px; padding: 0 14px; border-radius: 16px; cursor: pointer; list-style: none; }
 .mnew summary::-webkit-details-marker { display: none; }
-.mnew summary svg { margin-left: 10px; }
+.mnew summary svg { flex: none; }
+/* Inside the title, clear of the names of the prayers below it. */
+.mnew summary:focus-visible { outline-offset: -3px; }
+.mnew[open] { padding-bottom: 6px; }
 .mnew[open] summary svg { transform: rotate(180deg); }
+.mnew table { width: 100%; table-layout: fixed; border-collapse: collapse; line-height: 1.15; }
+.w-n { width: 92px; }
+.mnew th, .mnew td { padding: 0; font-weight: 400; text-align: center; }
+.mnew th:first-child { text-align: left; white-space: nowrap; }
+.mnew thead th { height: 30px; font-size: 17px; font-weight: 600; color: var(--soft); vertical-align: top; }
+.mnew tbody th, .mnew tbody td { height: 44px; border-top: 1px solid var(--rule); }
+.mnew tbody th { font-size: 19px; }
+.mnew .wd { display: inline-block; width: 2.3em; font-weight: 500; }
+.mnew tbody b { display: inline-block; width: 1.25em; text-align: right; }
+.mnew td .pill { display: block; max-width: 72px; margin: 0 auto; padding: 4px 0; font-size: 19px; }
+.mnew td small { display: block; margin-top: 3px; font-size: 14px; font-weight: 700; line-height: 1; }
+.mnew .two { padding-top: 6px; padding-bottom: 6px; }
+/* The dot where a prayer keeps its time. */
+.mnew .same::before { content: ""; display: block; width: 5px; height: 5px; margin: 0 auto; border-radius: 50%; background: currentColor; opacity: .3; }
+.mkey { display: none; }
 
 .mt { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums lining-nums; }
 .w-d { width: 92px; }
@@ -230,12 +247,16 @@ details.mnew > span { display: inline-block; margin: 10px 18px 0 0; }
   .mhead { padding-bottom: 50px; }
   .mhead #town { height: 46px; }
   .months { margin: 11px 0 0; padding-inline: calc(var(--pad) - 3px); }
-  .mnew { font-size: 17px; padding: 15px 0 9px; }
-  .mnew > b, .mnew > span { margin: 5px 12px 5px 0; }
-  .mnew.wide, .mnew .wide { display: none; }
-  details.mnew { display: block; }
-  details.mnew > span { display: block; margin: 10px 0 0; }
-  .mnew summary svg { margin-left: auto; }
+  .mnew { margin: 14px 0 10px; font-size: 17px; }
+  /* Its columns are as wide as they can be, so the table keeps its size on a phone set to larger text. */
+  .mnew table { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  .w-n { width: 65px; width: max(65px, min(17vw, 110px)); }
+  .mnew thead th { font-size: 14.5px; font-size: clamp(13px, 3.7vw, 17px); }
+  .mnew tbody th { font-size: 17px; }
+  .mnew .wd { width: 2em; }
+  .mnew tbody b { width: 1.1em; }
+  .mnew td { padding-left: 3px; padding-right: 3px; }
+  .mnew td .pill { max-width: 64px; font-size: 17px; }
   .mkey { display: flex; font-size: 16px; padding-bottom: 2px; }
   .mkey b { margin-left: 18px; }
 
@@ -286,6 +307,9 @@ details.mnew > span { display: inline-block; margin: 10px 18px 0 0; }
   .mt .c { font-size: 14px; }
   .mt .d small { font-size: 11.5px; }
   .lane { left: 2px; right: 2px; }
+  .mnew, .mnew summary { padding-left: 8px; padding-right: 8px; }
+  .mnew summary { margin: 0 -8px; }
+  .mnew td { padding-left: 2px; padding-right: 2px; }
 }
 
 /* ---------- page not found ---------- */
@@ -385,7 +409,9 @@ details.mnew > span { display: inline-block; margin: 10px 18px 0 0; }
   .mtitle > div { display: flex; width: 100%; justify-content: space-between; align-items: baseline; }
   .mtitle h1 { font-size: 27pt; }
   .mtitle p { font-size: 11pt; margin: 0; }
-  .mnew { padding: 2mm 0 .5mm; font-size: 10.5pt; }
+  p.mnew { margin: 2mm 0 1mm; padding: 1mm 3mm; min-height: 0; font-size: 10.5pt; }
+  /* On paper nothing can be opened, and the table has the new times in gold. */
+  details.mnew { display: none; }
   .mt thead th { position: static; font-size: 11.5pt; padding: 1mm 0 1.6mm; }
   .mt tr { break-inside: avoid; }
   .mt .new i:not(.vh) { padding: .6mm 1.2mm; }
