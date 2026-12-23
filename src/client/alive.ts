@@ -530,8 +530,6 @@ export class Alive {
   /** What can pass at this time of day. */
   private kinds: Kind[] = [];
   private passing: Passer[] = [];
-  /** The time beside the sun, which nothing may show through. */
-  private label: Box | null = null;
   /** Seconds until the next one. */
   private due = FIRST;
   private last: Kind | null = null;
@@ -603,7 +601,6 @@ export class Alive {
       const found = box(el.matches(".name, #moon, button") ? el.getBoundingClientRect() : range.getBoundingClientRect());
       if (found) air.words.push(found);
     }
-    this.label = box(document.getElementById("at")!.getBoundingClientRect());
     for (const el of this.twinkles.children as HTMLCollectionOf<HTMLElement>) {
       const x = parseFloat(el.style.left), y = parseFloat(el.style.top);
       el.hidden = air.words.some((k) => x > k.l - 10 && x < k.r + 10 && y > k.t - 10 && y < k.b + 10);
@@ -650,21 +647,10 @@ export class Alive {
   }
 
   private draw(dt: number): void {
-    const { c, air, light, label } = this;
+    const { c, air, light } = this;
     if (!air || !light) return;
     c.clearRect(0, 0, air.w, air.h);
     this.passing = this.passing.filter((p) => p.step(c, dt, air, light));
-    if (!label) return;
-    const round = Math.min(16, (label.b - label.t) / 2);
-    c.globalCompositeOperation = "destination-out";
-    c.fillStyle = "#000";
-    c.beginPath();
-    c.arc(label.l + round, label.t + round, round, Math.PI, Math.PI * 1.5);
-    c.arc(label.r - round, label.t + round, round, Math.PI * 1.5, 0);
-    c.arc(label.r - round, label.b - round, round, 0, Math.PI / 2);
-    c.arc(label.l + round, label.b - round, round, Math.PI / 2, Math.PI);
-    c.fill();
-    c.globalCompositeOperation = "source-over";
   }
 
   /** A few of the stars glow and fade, each at its own pace. The same ones on every visit. */

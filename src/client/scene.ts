@@ -4,13 +4,11 @@ import { COLUMNS, type Day } from "../shared/day.ts";
 import { Warp } from "../shared/path.ts";
 import { clamp, colourAt, gradient, hex, mix, paletteAt, rgb } from "../shared/sky.ts";
 import { sunOf } from "../shared/sun.ts";
-import { DAY_MS, time12, type Minutes } from "../shared/times.ts";
+import { DAY_MS, type Minutes } from "../shared/times.ts";
 import type { Alive } from "./alive.ts";
 import { Clouds, type SkyFrame } from "./clouds.ts";
 import { $ } from "./dom.ts";
 import { dice, town } from "./town.ts";
-
-interface Box { l: number; r: number; t: number; b: number }
 
 interface Shape {
   w: number;
@@ -29,8 +27,6 @@ interface Shape {
   /** Greatest height of the path. */
   rise: number;
   arcTop: number;
-  /** Boxes the time beside the sun must not cover. */
-  keep: Box[];
 }
 
 export interface Frame {
@@ -90,8 +86,6 @@ export class Scene {
       // The sun must stay clear of them too, and is larger on a TV.
       rise: Math.max(tv ? 90 : 64, h - text - (tv ? strip : 34)) * (tv && innerWidth > innerHeight ? 1.2 : 1),
       arcTop: box("#arc")!.top - hero.top,
-      keep: [next, day, back].filter((r): r is DOMRect => !!r?.height)
-        .map((r) => ({ l: r.left - hero.left - 6, r: r.right - hero.left + 6, t: r.top - hero.top - 6, b: r.bottom - hero.top + 6 })),
     };
     $("sky").style.height = `${h}px`;
     $("path").setAttribute("height", String(h + this.shape.strip));
@@ -164,7 +158,6 @@ export class Scene {
     ring.style.transform = `translate(${sx}px,${sy - s.arcTop}px)`;
     // From the moment the roofs hide the sun a ring takes its place, so there is always something moving along the path.
     ring.classList.toggle("down", along != null && sy - 28 * size > s.h - s.roofs);
-    if (!tv) this.label(along == null ? null : m, sx, sy, height, phone);
 
     /* the sky behind it all */
     const f = s.words, evening = p.evening;
@@ -183,17 +176,6 @@ export class Scene {
     $("sky").style.background = gradient(this.sky.stops, this.sky.at);
     this.paint();
     this.alive?.see(s.w, s.h, s.town, p, new Date(day.ms).getUTCMonth());
-  }
-
-  /** The time beside the sun, moved below it when it would cover any words. */
-  private label(m: Minutes | null, x: number, y: number, height: number, phone: boolean): void {
-    const s = this.shape!, at = $("at");
-    // Without words it doesn't show.
-    at.textContent = m == null ? "" : time12(m, true);
-    const w = at.offsetWidth, left = clamp(x - w / 2, 8, s.w - w - 8), down = height < -1.6;
-    let top = down ? s.h - 40 : Math.min(y, s.h) - (phone ? 62 : 74);
-    if (!down && s.keep.some((k) => left < k.r && left + w > k.l && top < k.b && top + 34 > k.t)) top = Math.min(y + (phone ? 28 : 36), s.h - 40);
-    at.style.transform = `translate(${left}px,${top - s.arcTop}px)`;
   }
 
   private pillar(on: number | null): void {

@@ -46,7 +46,6 @@ function page(words: Box[]): { document: Document & { hidden: boolean }; canvas:
   const document = {
     hidden: false,
     addEventListener: (_: string, f: () => void) => heard.push(f),
-    getElementById: () => none,
     querySelectorAll: () => words.map((box) => ({ box, matches: () => false })),
     createRange: () => ({ selectNodeContents(e: { box: Box }) { this.box = e.box; }, box: [0, 0, 0, 0] as Box, getBoundingClientRect() { return rect(this.box); } }),
   } as unknown as Document & { hidden: boolean };

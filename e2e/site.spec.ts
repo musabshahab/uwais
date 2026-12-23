@@ -87,7 +87,6 @@ for (const [name, path, before, after] of [
     await page.clock.fastForward(Date.parse(after) - Date.parse(before));
     await expect(ring).toHaveCount(0);
     await expect(page.locator("#disc")).toHaveCSS("opacity", "0");
-    if (path === "/") await expect(page.locator("#at")).toBeHidden();
   });
 }
 
@@ -217,8 +216,8 @@ test("the sun can’t be moved: the page always shows the present", async ({ pag
     const { x, y, width, height } = (await what.boundingBox())!;
     return [x + width / 2, y + height / 2];
   };
-  const asr = await middle(page.locator("#under circle").nth(3));
-  for (const from of [await middle(page.locator("#disc")), asr, await middle(page.getByRole("columnheader", { name: "Asr" }))]) {
+  const sun = await middle(page.locator("#disc")), asr = await middle(page.locator("#under circle").nth(3));
+  for (const from of [sun, asr, await middle(page.getByRole("columnheader", { name: "Asr" }))]) {
     await page.mouse.click(...from);
     await page.mouse.move(...from);
     await page.mouse.down();
@@ -226,7 +225,8 @@ test("the sun can’t be moved: the page always shows the present", async ({ pag
     await page.mouse.up();
   }
   await page.clock.runFor(2000);
-  await expect(page.locator("#at")).toHaveText("11:00 am");
+  const [x, y] = await middle(page.locator("#disc"));
+  expect(Math.hypot(x - sun[0], y - sun[1])).toBeLessThan(2);
   expect(await words(page)).toMatch(/^Dhuhr Jama’ah in 1\s?h 44\s?min \d\d\s?s$/);
   await expect(page.getByRole("slider")).toHaveCount(0);
   await expect(page.locator("main").getByRole("button")).toHaveText(["Day before", "Day after"]);
@@ -331,8 +331,9 @@ test("another day can be looked at, with a way back to today", async ({ page }) 
   expect(await words(page)).toBe("Saturday 16 January");
   await expect(page).toHaveURL(/\?date=2027-01-16$/);
   // The time of day goes on there too.
+  const sun = async (): Promise<number> => (await page.locator("#disc").boundingBox())!.x, eleven = await sun();
   await page.clock.fastForward("02:00:00");
-  await expect(page.locator("#at")).toHaveText("1:00 pm");
+  await expect.poll(sun).toBeGreaterThan(eleven + 100);
   await back.click();
   expect(await words(page)).toMatch(/^Asr Jama’ah in 1\s?h /);
   await expect(page).toHaveURL(/\/$/);
