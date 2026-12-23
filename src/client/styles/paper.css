@@ -37,7 +37,7 @@
 .p-month { position: absolute; left: 11mm; top: 8.4mm; font-size: 45pt; font-weight: 300; letter-spacing: -.012em; color: var(--navy); white-space: nowrap; }
 .p-month b { font-weight: 700; }
 .p-hijri { position: absolute; left: 11.4mm; top: 26.4mm; font-size: 13.5pt; line-height: 1.14; font-weight: 500; white-space: nowrap; }
-.p-name { position: absolute; right: 10.6mm; top: 11mm; max-width: 78mm; display: flex; align-items: center; font-size: 15pt; font-weight: 700; text-align: right; color: var(--navy); }
+.p-name { position: absolute; right: 10.6mm; top: 11mm; max-width: 78mm; display: flex; align-items: center; font-weight: 700; text-align: right; color: var(--navy); }
 .p-name img { flex: none; width: 11.6mm; height: 11.6mm; margin-left: 2.4mm; }
 
 /* ---------- the times: the lanes and gold patches of the month page ---------- */
@@ -76,12 +76,15 @@
 
 .p-foot { position: absolute; left: 11mm; right: 11mm; bottom: .2mm; display: flex; justify-content: space-between; align-items: flex-end; font-size: 9.5pt; line-height: 4.65mm; }
 .p-foot p { max-width: 92mm; white-space: pre-wrap; text-wrap: balance; }
-.p-foot p:last-child { text-align: right; }
+.p-foot p:last-child { max-width: 114mm; overflow-wrap: anywhere; text-align: right; }
+/* A very long address or email. */
+.p-tight { font-size: 7.8pt; line-height: 3.8mm; }
 .p-key { display: inline-block; width: 12mm; margin-right: 1mm; padding: .25mm 0; text-align: center; line-height: 1; font-size: 10pt; font-weight: 750; }
 
 /* ---------- a month with few days ---------- */
 
 .p-few .p-month { font-size: 52pt; }
+.p-few .p-name { max-width: 66mm; }
 .p-few .p-hijri { top: 32mm; font-size: 15pt; }
 .p-few tbody td { font-size: 12.5pt; }
 .p-few .p-d i { width: 10.2mm; }

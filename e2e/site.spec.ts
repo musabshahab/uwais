@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
-import type { DayTuple } from "../src/shared/times.ts";
+import { Timetable } from "../src/shared/day.ts";
+import { monthBody } from "../src/shared/month.ts";
+import { toMs, type DayTuple } from "../src/shared/times.ts";
 
 /* These read the timetable in the local database: run `npm run load -- seed/2026-12.csv seed/2027.csv` first.
    The browser is set to Tokyo (playwright.config.ts), so any time that ignored the UK clock would show. */
@@ -466,6 +468,8 @@ test("the month lists its new times, folded on a phone when there are many", asy
 });
 
 const CONTACT = { address: "12 Example Road, Example Town, Leicester LE5 0AA", phone: "0116 496 0000", email: "office@example.org" };
+/** As long as /admin lets an address be. */
+const LONG = "UNIT 12 EXAMPLE BUSINESS PARK, ".repeat(7).slice(0, 200).trim();
 
 /** Opens the month page in the evening on a phone, with the mosque's details as the office can add them, and visits every month. */
 async function everyMonth(page: Page, site: object, visit: (month: string) => Promise<void>): Promise<void> {
@@ -490,6 +494,15 @@ async function everyMonth(page: Page, site: object, visit: (month: string) => Pr
 for (const [name, change, site] of [
   ["with the times as they are", (days: DayTuple[]) => days, {}],
   ["with the mosque’s address", (days: DayTuple[]) => days, CONTACT],
+  // This name once reached the year of December 2026, which is larger there. With an address on it, it is not.
+  ["with a long name", (days: DayTuple[]) => days, { name: "Uwais Foundation Leicester" }],
+  ["with a long name in capitals", (days: DayTuple[]) => days, { name: "MUHAMMADI COMMUNITY FOUNDATION" }],
+  // Seven lines, the most that keep their size.
+  ["with a long address", (days: DayTuple[]) => days, { ...CONTACT, address: LONG }],
+  // As long as /admin lets them be. The name once reached the sun of the summer, and the address the last day of October 2027.
+  ["with the longest name and address", (days: DayTuple[]) => days, {
+    name: "Uwais Foundation Community Centre and Mosque of Example Town", address: LONG, phone: "0116 496 0000 or 07700 900000 (evenings)", email: `${"office".repeat(17)}@example.org.uk`,
+  }],
   // The eighth value of a day is the Fajr Jama’ah.
   ["with a Fajr Jama’ah that moves every day", (days: DayTuple[]) => days.map((day, n) => day.with(7, (day[7] as number) - (n % 2) * 5) as DayTuple), CONTACT],
   // Short months have a larger picture. Each of these was once too wide, or had words on top of each other.
@@ -548,23 +561,51 @@ test("the browser’s own print menu prints the sheet, and only on paper", async
 test("without a script, the month page is printed inside the paper’s margins, light even at night", async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false }), page = await context.newPage();
   await page.route("**/timetable?*", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, body: (await response.text()).replace(/data-look="\w+"/, 'data-look="night"') });
+    const response = await route.fetch(), month = new URL(route.request().url()).searchParams.get("month")!;
+    // Without a script, the table is the server's. This one has the same days whatever the date is, and none of them is today.
+    const table = monthBody(new Timetable({ days: timetable }), toMs(month + "-01"), 0, 0);
+    const contact = `<p class="contact"><span>${CONTACT.address}</span><a href="tel:0">${CONTACT.phone}</a><a href="mailto:0">${CONTACT.email}</a></p>`;
+    const html = (await response.text()).replace(/data-look="\w+"/, 'data-look="night"').replace(/(?<=<footer>.*?<\/b>)/s, contact);
+    const body = html.replace(/(?<=<div class="mbody" id="mbody">).*?(?=<\/div>\s*<\/main>)/s, () => table);
+    expect(body).toContain(table);
+    await route.fulfill({ response, body });
   });
   await page.goto("http://127.0.0.1:8787/timetable?month=2027-03");
   await page.emulateMedia({ media: "print" });
   await expect(page.locator("#mt")).toBeVisible();
   await expect(page.locator("#paper")).toBeHidden();
   await expect(page.locator(".mt .lane").first()).toHaveCSS("background-color", "rgb(230, 237, 245)");
+  await expect(page.locator(".mt")).toHaveCSS("print-color-adjust", "exact");
+  await expect(page.locator(".mnav")).toBeHidden();
+  await expect(page.locator(".contact a")).toHaveCount(2);
+  // The months with the most changes, and May, where the Hijri dates are the longest.
+  for (const month of ["2027-03", "2027-04", "2027-10", "2027-05"]) {
+    await page.goto(`http://127.0.0.1:8787/timetable?month=${month}`);
+    expect((await page.pdf({ preferCSSPageSize: true })).toString("latin1").match(/\/Type\s*\/Page\b/g), month).toHaveLength(1);
+  }
+  // As wide as the paper is between its margins.
+  await page.setViewportSize({ width: 710, height: 1000 });
+  const room = await page.evaluate(() => [...document.querySelectorAll("#mt tbody tr")].map((row) => {
+    const range = document.createRange();
+    range.selectNodeContents(row.querySelector(".hj")!);
+    return row.querySelector(".be")!.getBoundingClientRect().left - range.getBoundingClientRect().right;
+  }));
+  expect(room, "the days of May, as the page was sent").toHaveLength(31);
+  expect(Math.min(...room)).toBeGreaterThan(4);
   await context.close();
 });
 
-test("the home page prints black on white", async ({ page }) => {
+test("the home page prints black on white, with the name of the mosque", async ({ page }) => {
   // The land is dark at night, and must not be printed under black text.
   await openAt(page, "/", "2027-01-15T20:00:00Z");
   await page.emulateMedia({ media: "print" });
   await expect(page.locator(".times").first()).toHaveCSS("print-color-adjust", "economy");
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(255, 255, 255)");
+  // The name at the top is printed on the dark sky.
+  await expect(page.locator("footer b")).toBeVisible();
+  await expect(page.locator("footer b")).toHaveCSS("color", "rgb(0, 0, 0)");
+  const left = (selector: string): Promise<number> => page.locator(selector).first().evaluate((e) => e.getBoundingClientRect().left);
+  for (const name of [".name", "footer b"]) expect(Math.abs((await left(name)) - (await left("h1"))), name).toBeLessThan(2);
 });
 
 test("no two times of the month touch each other, however wide the page is", async ({ page }) => {
