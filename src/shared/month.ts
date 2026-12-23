@@ -1,6 +1,6 @@
 /** One month of the timetable: a straight lane for every prayer's Jama’ah, on which gold marks each new time. */
 
-import { COLUMNS, type Day, type Timetable } from "./day.ts";
+import { COLUMNS, movedAlong, type Day, type Timetable } from "./day.ts";
 import { hijri } from "./hijri.ts";
 import { DAY_MS, formatDay, time12, toDate, toMs, type Minutes } from "./times.ts";
 
@@ -62,14 +62,15 @@ const LOOK_BACK = 14;
 /**
  * Whether a Jama’ah time starts on this day: whether the same prayer had another time when it was last held. So
  * Jumu’ah is compared with the last Jumu’ah and Dhuhr with the last Dhuhr, which may have different times.
- * Maghrib moves daily with the sun, so it is never new.
+ * Maghrib moves daily with the sun, so it is never new. Fajr does the same in Ramadan, and is new on its first day
+ * and on the day after it.
  */
 export function isNew(table: Timetable, day: Day, i: number): boolean {
   const time = day.jamaat[i];
   if (i === MAGHRIB || time == null) return false;
   for (let n = 1; n <= LOOK_BACK; n++) {
     const last = table.day(day.ms - n * DAY_MS);
-    if (last.names[i] === day.names[i] && last.jamaat[i] != null) return last.jamaat[i] !== time;
+    if (last.names[i] === day.names[i] && last.jamaat[i] != null) return last.jamaat[i] !== time && !movedAlong(day.begins[i]! - last.begins[i]!, time - last.jamaat[i]!);
   }
   // Nothing to compare with, as at the start of the timetable.
   return false;

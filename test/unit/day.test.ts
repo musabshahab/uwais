@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import december from "../../seed/2026-12.csv?raw";
 import year from "../../seed/2027.csv?raw";
 import { plan } from "../../src/shared/check.ts";
+import { changeLines, comingChanges } from "../../src/shared/coming.ts";
 import { Timetable, whatsNext } from "../../src/shared/day.ts";
 import { mergeSheets, readCsv, readSheet } from "../../src/shared/sheet.ts";
 import { DAY_MS, instant, isFriday, pack, toMs, ukClock, type DayRow } from "../../src/shared/times.ts";
@@ -155,6 +156,14 @@ describe("the words", () => {
     expect(comingJumuah(table, toMs("2026-12-25"))).toMatchObject({ time: 765, date: "Today, Friday 25 December" });
     expect(comingJumuah(table, toMs("2027-12-31") + DAY_MS)).toBeNull();
     expect(comingJumuah(timetable(changed("2026-12-25", { jumuah: null })), toMs("2026-12-22"))).toBeNull();
+  });
+
+  test("the changes of the coming week, without what only moves with the sun", () => {
+    const days = rows.map((r) => (r.date >= "2027-02-08" && r.date <= "2027-03-08" ? { ...r, fajr_jamaat: r.fajr + 20, maghrib_jamaat: r.maghrib + 10 } : r));
+    const fajr = (today: string): string[] => changeLines(comingChanges(timetable(days), toMs(today)).filter((c) => c.name === "Fajr"));
+    expect(fajr("2027-02-06")).toEqual(["From Monday 8 February: Fajr Jama’ah 6:26 am"]);
+    expect(fajr("2027-02-15")).toEqual([]);
+    expect(fajr("2027-03-02")).toEqual(["From Tuesday 9 March: Fajr Jama’ah 5:45 am"]);
   });
 
   test("the Hijri date", () => {

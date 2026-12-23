@@ -1,6 +1,6 @@
 /** What is worth telling people about the week ahead. All of it comes from the timetable. */
 
-import { COLUMNS, type Timetable } from "./day.ts";
+import { COLUMNS, movedAlong, type Timetable } from "./day.ts";
 import { DAY_MS, longDate, time12 } from "./times.ts";
 
 export interface Change {
@@ -10,7 +10,7 @@ export interface Change {
   to: number;
 }
 
-/** Jamaat times that move in the next seven days. Maghrib moves daily with the sun, so it is left out. */
+/** Jamaat times that change in the next seven days. What moves daily with the sun is left out: Maghrib, and in Ramadan Fajr. */
 export function comingChanges(table: Timetable, today: number): Change[] {
   const out: Change[] = [];
   for (let n = 1; n <= 7; n++) {
@@ -18,7 +18,7 @@ export function comingChanges(table: Timetable, today: number): Change[] {
     if (!day.known || !before.known) continue;
     for (const i of COLUMNS) {
       const from = before.plain[i], to = day.plain[i];
-      if (i === 4 || from == null || to == null || from === to) continue;
+      if (i === 4 || from == null || to == null || from === to || movedAlong(day.begins[i]! - before.begins[i]!, to - from)) continue;
       out.push({ ms: day.ms, name: ["Fajr", "", "Dhuhr", "Asr", "", "Isha"][i]!, from, to });
     }
   }

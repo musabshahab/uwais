@@ -66,6 +66,13 @@ function makeDay(ms: number, row: DayRow | undefined): Day {
   return { ms, known: true, friday, names, begins, at: begins, plain, jamaat: plain.map((t, i) => (i === 2 ? (jumuah ?? t) : t)) };
 }
 
+/**
+ * Whether a Jama’ah has only moved along with the beginning of its prayer, by as many minutes, and so has no new time
+ * to announce. Fajr’s does that every day of Ramadan. When the clocks change, both can move by an hour, and that is a
+ * new time all the same.
+ */
+export const movedAlong = (begins: Minutes, jamaat: Minutes): boolean => jamaat === begins && Math.abs(begins) < 45;
+
 export interface Next {
   /** Which column. */
   i: number;

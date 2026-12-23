@@ -46,6 +46,23 @@ describe("new Jama’ah times", () => {
     expect(all.filter((t) => t.includes("Maghrib"))).toEqual([]);
   });
 
+  test("include Fajr on the first day of Ramadan and the day after it, but not as it moves with the sun in between", () => {
+    const ramadan = (r: DayRow): boolean => r.date >= "2027-02-08" && r.date <= "2027-03-08";
+    const moving = rows.map((r) => (ramadan(r) ? { ...r, fajr_jamaat: r.fajr + 20 } : r)), days = [...fresh("2027-02", timetable(moving)).map((t) => `02-${t}`), ...fresh("2027-03", timetable(moving)).map((t) => `03-${t}`)];
+    expect(days.filter((t) => t.includes("Fajr") && t >= "02-08" && t <= "03-10")).toEqual(["02-08 Fajr 6:26", "03-09 Fajr 5:45"]);
+    // Also across a day that is missing.
+    expect(fresh("2027-02", timetable(moving.filter((r) => r.date !== "2027-02-14"))).filter((t) => t >= "09" && t.includes("Fajr"))).toEqual([]);
+    // Five minutes more on one day is a new time, and so is going back.
+    const late = moving.map((r) => (r.date === "2027-02-17" ? { ...r, fajr_jamaat: r.fajr + 25 } : r));
+    expect(fresh("2027-02", timetable(late)).filter((t) => t >= "09" && t.includes("Fajr"))).toEqual(["17 Fajr 6:13", "18 Fajr 6:05"]);
+  });
+
+  test("include a time that moves with the clocks, even when its prayer begins as much later", () => {
+    const always = timetable(rows.map((r) => ({ ...r, isha_jamaat: r.isha + 30 })));
+    const isha = Array.from({ length: 12 }, (_, m) => `2027-${String(m + 1).padStart(2, "0")}`).flatMap((month) => fresh(month, always).filter((t) => t.includes("Isha")).map((t) => `${month}-${t}`));
+    expect(isha.map((t) => t.slice(0, 10))).toEqual(["2027-03-28", "2027-10-31"]);
+  });
+
   test("compare Jumu’ah with the last Jumu’ah, so that it is announced after the clocks change", () => {
     expect(fresh("2027-04")[0]).toBe("02 Fajr 5:30");
     expect(fresh("2027-04")).toContain("02 Jumu’ah 1:30");
