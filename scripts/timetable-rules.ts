@@ -110,9 +110,10 @@ function asrTimes(weeks: Day[][], spring: number, autumn: number): Map<number, M
   step(spring, -30, 16, 15);
   step(spring, -23, 16, 30);
   step(spring, -9, 16, 45);
-  // Never 5:00. From here on it moves every Friday.
-  step(spring, 0, 17, 15);
-  for (let n = 0; n < 7; n++) step(spring, 5 + 7 * n, 17, 30 + QUARTER * n);
+  // The clocks take it a full hour further. From here on it moves every Friday.
+  step(spring, 0, 17, 45);
+  for (let n = 0; n < 5; n++) step(spring, 5 + 7 * n, 18, QUARTER * n);
+  // On the way back it skips 5:00, when people finish work.
   [at(18, 45), at(18, 30), at(18, 15), at(18), at(17, 45), at(17, 30), at(17, 15), at(16, 45), at(16, 30), at(16, 15), at(16)].forEach((time, n) => step(autumn, -79 + 7 * n, 0, time));
   step(autumn, 0, 15);
   step(autumn, 5, 14, 45);

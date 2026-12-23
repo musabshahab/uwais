@@ -37,7 +37,7 @@ function fresh(month: string, on = table): string[] {
 describe("new Jama’ah times", () => {
   test("are the days on which a time starts", () => {
     expect(fresh("2027-01")).toEqual(["15 Asr 2:45", "29 Asr 3:00"]);
-    expect(fresh("2027-03").slice(-4)).toEqual(["28 Fajr 5:45", "28 Dhuhr 1:30", "28 Asr 5:15", "28 Isha 9:15"]);
+    expect(fresh("2027-03").slice(-4)).toEqual(["28 Fajr 5:45", "28 Dhuhr 1:30", "28 Asr 5:45", "28 Isha 9:15"]);
   });
 
   test("never include Maghrib, which moves with the sun", () => {
