@@ -72,10 +72,28 @@ h3 { font-size: 25px; line-height: 1.2; font-weight: 700; }
 footer { padding: 28px var(--pad) calc(36px + env(safe-area-inset-bottom)); border-top: 1px solid var(--rule); display: flex; flex-wrap: wrap; gap: 12px 40px; justify-content: space-between; align-items: center; color: var(--soft); font-size: 18px; }
 footer b { color: var(--ink); font-size: 20px; }
 .contact { display: flex; flex-wrap: wrap; gap: 0 22px; }
-.contact a, .links a, .links button { min-height: 44px; display: inline-flex; align-items: center; }
+.contact a { min-height: 44px; display: inline-flex; align-items: center; }
 .contact span { padding-top: 8px; }
-.links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 22px; }
-.links button { font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.links { display: flex; gap: 10px; }
+.links > * { position: relative; width: 52px; height: 52px; display: grid; place-items: center; border: 1px solid var(--rule); border-radius: 16px; color: var(--ink); }
+.links > ::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: .06; }
+.links > :hover::before { opacity: .14; }
+.links svg, .install svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* What to tap on an iPhone, which has no way for a site to install itself. */
+.install {
+  position: fixed; inset: auto 0 0; margin: 0 auto calc(12px + env(safe-area-inset-bottom)); width: min(420px, 100% - 24px); max-width: none; max-height: calc(100% - 24px); overflow: auto;
+  border: 0; border-radius: 24px; padding: 0; background: #fff; color: #101a3a;
+}
+.install::backdrop { background: #050a1f99; }
+.install > div { padding: 22px 22px 16px; }
+.install h2 { font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: 0; margin-bottom: 8px; }
+.install ol { list-style: none; }
+.install p, .install li { line-height: 1.35; }
+.install li { display: flex; align-items: center; gap: 14px; padding: 12px 0; }
+.install li + li { border-top: 1px solid #101a3a1f; }
+.install li svg { flex: none; box-sizing: content-box; padding: 8px; border-radius: 13px; background: #101a3a12; }
+.install button { width: 100%; min-height: 48px; margin-top: 8px; border-radius: 24px; background: #101a3a; color: #fff; font-weight: 600; }
 
 /* ---------- month ---------- */
 
