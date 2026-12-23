@@ -330,13 +330,13 @@ class Starlings implements Passer {
   private pictures: Pictures | null = null;
 
   constructor(air: Air) {
-    const small = air.w < 700, n = (this.n = small ? 280 : 450), list = (): Float32Array => new Float32Array(n);
+    const small = air.w < 700, n = (this.n = 180), list = (): Float32Array => new Float32Array(n);
     [this.x, this.y, this.z, this.u, this.v, this.q, this.bx, this.by, this.bz] = [list(), list(), list(), list(), list(), list(), list(), list(), list()];
     this.after = new Int32Array(n);
     this.from = Math.random() < 0.5 ? -1 : 1;
     this.roost = air.w * (this.from < 0 ? within(0.7, 0.86) : within(0.14, 0.3));
     this.pace = small ? 58 : 108;
-    this.near = small ? 11 : 19;
+    this.near = small ? 14 : 24;
     const y = this.aim(air, 0)[1], x = this.from < 0 ? -20 : air.w + 20;
     for (let i = 0; i < n; i++) {
       const a = within(0, 6.283), r = Math.sqrt(Math.random()) * (small ? 40 : 90);
