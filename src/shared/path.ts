@@ -7,7 +7,7 @@ import type { Day, Timetable } from "./day.ts";
 const AFTER_ISHA = 60;
 
 /** The first and last minute of a day's path. The last can be after midnight, counted on from the same day. */
-export function pathTimes(day: Day): [Minutes, Minutes] {
+function pathTimes(day: Day): [Minutes, Minutes] {
   const isha = day.at[5]!;
   return [day.at[0]! - 100, Math.max(isha, day.jamaat[5] ?? isha + 40) + AFTER_ISHA];
 }

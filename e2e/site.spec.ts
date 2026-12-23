@@ -236,6 +236,16 @@ test("another day can be looked at, with a way back to today", async ({ page }) 
   await expect(back).toBeHidden();
 });
 
+test("on a small phone another day’s times fit on the screen too, and the sun stays clear of the way back", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await openAt(page, "/", "2027-06-16T11:00:00Z");
+  await page.getByRole("button", { name: "Day after" }).click();
+  const isha = (await page.locator('.ja[data-i="5"]').boundingBox())!;
+  expect(isha.y + isha.height).toBeLessThanOrEqual(667);
+  const sun = (await page.locator("#disc").boundingBox())!, back = (await page.getByRole("button", { name: "Back to today" }).boundingBox())!;
+  expect(sun.y).toBeGreaterThan(back.y + back.height);
+});
+
 test("the page moves on to a new day by itself", async ({ page }) => {
   await openAt(page, "/", "2027-01-14T11:00:00Z");
   await page.clock.fastForward("24:00:00");

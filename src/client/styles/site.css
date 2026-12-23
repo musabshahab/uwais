@@ -310,6 +310,9 @@ details.mnew > span { display: inline-block; margin: 10px 18px 0 0; }
 @media (max-width: 760px) and (max-height: 760px) {
   :root { --strip: 52px; }
   .hero { grid-template-rows: auto auto minmax(150px, 1fr) auto; }
+  /* Over the sky, where it takes no room from the times. */
+  .next { position: relative; }
+  #back { position: absolute; left: 0; top: 100%; margin-top: 4px; }
   .times [role=rowheader] { padding-top: 2px; }
   .times .hd span { min-height: 44px; }
 }
