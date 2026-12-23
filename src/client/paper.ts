@@ -116,7 +116,7 @@ function times(table: Timetable, days: Day[], shift: number): string {
       const begins = `<td><span style="width:${wide[i]}">${text(day.begins[i])}</span></td>`;
       if (i === SUNRISE) return begins;
       const fresh = isNew(table, day, i), none = day.jamaat[i] == null;
-      const starts = !before || fresh || before.jamaat[i] == null || (n > 0 && clocks(day)), ends = !after || isNew(table, after, i) || after.jamaat[i] == null || clocks(after);
+      const starts = !before || before.jamaat[i] == null || (n > 0 && clocks(day)), ends = !after || after.jamaat[i] == null || clocks(after);
       const lane = none ? "" : `<i class="p-l${starts ? " p-s" : ""}${ends ? " p-e" : ""}"></i>`;
       return `${begins}<td class="p-j${fresh ? " p-new" : ""}">${lane}<b><span>${text(day.jamaat[i])}</span></b>${isJumuah(day) && i === DHUHR ? "<small>Jumu’ah</small>" : ""}</td>`;
     }).join("<td></td>");

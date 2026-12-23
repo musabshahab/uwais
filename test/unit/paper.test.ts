@@ -75,6 +75,17 @@ describe("the sheet of a month", () => {
     expect(picture(sheet("2027-10"))).toContain("on the 31st");
   });
 
+  test("runs its lanes straight down the month, except past the line about the clocks", () => {
+    for (const month of MONTHS) {
+      const lines = bodyRows(sheet(month)), last = lines.length - 1, clocks = lines.findIndex((row) => row.includes('class="p-clocks"'));
+      lines.forEach((row, n) => {
+        if (n === clocks) return;
+        const starts = n === 0 || (clocks > 0 && n === clocks + 1), ends = n === last || (clocks > 0 && n === clocks - 1);
+        expect([...row.matchAll(/<i class="p-l([^"]*)"/g)].map((m) => m[1]), `${month}, line ${n + 1}`).toEqual(Array(5).fill(`${starts ? " p-s" : ""}${ends ? " p-e" : ""}`));
+      });
+    }
+  });
+
   test("leaves out what isn’t known, and says so", () => {
     const some = notes(sheet("2027-01", timetable(rows.map((r) => (r.date === "2027-01-20" ? { ...r, isha_jamaat: null } : r)))));
     expect(some).toContain("Some Jama’ah times haven’t been added yet");
