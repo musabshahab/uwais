@@ -3,6 +3,7 @@ import { whatsNext } from "../shared/day.ts";
 import { onPath } from "../shared/path.ts";
 import { DAY_MS, isRealDate, longDate, toDate, toMs } from "../shared/times.ts";
 import { anotherDay, headline, hijriText } from "../shared/words.ts";
+import { Alive } from "./alive.ts";
 import { markedColumn, showHeadline, showTimes } from "./board.ts";
 import { $, setHtml, setText, stillness } from "./dom.ts";
 import { Live } from "./live.ts";
@@ -13,7 +14,7 @@ const live = new Live(() => {
   drawn.key = "";
   show();
 });
-const scene = new Scene(false);
+const alive = new Alive($<HTMLCanvasElement>("alive"), $("twinkle")), scene = new Scene(false, alive);
 
 const asked = new URLSearchParams(location.search).get("date");
 /** Another day that someone wants to see, or null for today. The time of day is always the real one. */
@@ -74,6 +75,9 @@ for (const sel of [".hero", "#land", ".next", "#back"]) sizes.observe(document.q
 void document.fonts.ready.then(layOut);
 
 setInterval(show, 1000);
-if (!stillness.matches) scene.animate(15);
+if (!stillness.matches) {
+  scene.animate(15);
+  alive.start();
+}
 live.follow(10);
 startApp();

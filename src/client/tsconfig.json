@@ -4,5 +4,6 @@
     "lib": ["es2024", "dom", "dom.iterable"],
     "types": ["vite/client"]
   },
-  "include": [".", "../shared"]
+  "include": [".", "../shared", "../../test/client"],
+  "exclude": []
 }

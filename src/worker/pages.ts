@@ -108,7 +108,7 @@ function scene(m: Moment, tv: boolean): string {
   const sky = paletteAt(m.day, m.minutes, true).stops;
   const clock = `${time12(m.minutes)}<small>${m.minutes < 720 ? "am" : "pm"}</small>`;
   return `<section class="hero" aria-label="${m.live ? "Today" : longDate(m.day.ms)}">
-<div class="sky" id="sky" style="background:${gradient(sky)}"><canvas id="gl"></canvas><canvas id="stars"></canvas><div id="disc"></div></div>
+<div class="sky" id="sky" style="background:${gradient(sky)}"><canvas id="gl"></canvas><canvas id="stars"></canvas>${tv ? "" : `<div id="twinkle" hidden></div>`}<div id="disc"></div>${tv ? "" : `<canvas id="alive"></canvas>`}</div>
 <svg id="path" aria-hidden="true"></svg><svg id="town" aria-hidden="true" viewBox="0 0 2200 160" preserveAspectRatio="xMidYMax slice"></svg>
 ${tv ? "" : bar(m.site, "/")}
 <div class="say">
