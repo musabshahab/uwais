@@ -17,10 +17,10 @@ const plain = (html: string): string => html.replace(/<[^>]*>/g, " ").replace(/\
 /** What the page says above the table. */
 const news = (month: string, on = table): string => plain(body(month, on).split('<p class="mkey">')[0]!);
 
-/** The folding list of new times: the prayers on top, and for every day its date and what stands under them. */
+/** The folding list of new times: the prayers on top, and for every day its date and what stands under them. A time that isn’t gold is in brackets. */
 function listed(month: string, on = table): { names: string[]; lines: { date: string; cells: string[] }[] } {
   const [head = "", ...lines] = body(month, on).match(/<details.*?<\/details>/s)?.[0].match(/<tr>.*?<\/tr>/gs) ?? [];
-  const cells = (html: string): string[] => (html.match(/<t[hd].*?<\/t[hd]>/gs) ?? []).map(plain);
+  const cells = (html: string): string[] => (html.match(/<t[hd].*?<\/t[hd]>/gs) ?? []).map((cell) => (/^<td.*\d/.test(cell) && !cell.includes("pill") ? `(${plain(cell)})` : plain(cell)));
   return { names: cells(head).slice(1), lines: lines.map(cells).map(([date, ...times]) => ({ date: date!.slice(-2).trim().padStart(2, "0"), cells: times.map((t) => (t === "no change" ? "" : t)) })) };
 }
 
@@ -57,10 +57,17 @@ describe("new Jama’ah times", () => {
     expect(fresh("2027-02", timetable(late)).filter((t) => t >= "09" && t.includes("Fajr"))).toEqual(["17 Fajr 6:13", "18 Fajr 6:05"]);
   });
 
+  test("include the day on which Fajr starts to move with the sun, when it still had its old time on the first day of Ramadan", () => {
+    // Fajr begins at 6:29 on 25 January, so 31 minutes later is 7:00 as before.
+    const days = timetable(rows.map((r) => ({ ...r, fajr_jamaat: r.date < "2027-01-25" ? 420 : r.fajr + 31 })));
+    expect(days.day(toMs("2027-01-25")).jamaat[0]).toBe(420);
+    expect([...fresh("2027-01", days), ...fresh("2027-02", days)].filter((t) => t.includes("Fajr"))).toEqual(["26 Fajr 6:59"]);
+  });
+
   test("include a time that moves with the clocks, even when its prayer begins as much later", () => {
-    const always = timetable(rows.map((r) => ({ ...r, isha_jamaat: r.isha + 30 })));
-    const isha = Array.from({ length: 12 }, (_, m) => `2027-${String(m + 1).padStart(2, "0")}`).flatMap((month) => fresh(month, always).filter((t) => t.includes("Isha")).map((t) => `${month}-${t}`));
-    expect(isha.map((t) => t.slice(0, 10))).toEqual(["2027-03-28", "2027-10-31"]);
+    const always = timetable(rows.map((r) => ({ ...r, fajr_jamaat: r.fajr + 20, isha_jamaat: r.isha + 30 }))), months = Array.from({ length: 12 }, (_, m) => `2027-${String(m + 1).padStart(2, "0")}`);
+    // Fajr begins 57 minutes later that day and 58 earlier, and Isha 62 minutes.
+    for (const name of ["Fajr", "Isha"]) expect(months.flatMap((month) => fresh(month, always).filter((t) => t.includes(name)).map((t) => `${month}-${t.slice(0, 2)}`)), name).toEqual(["2027-03-28", "2027-10-31"]);
   });
 
   test("compare Jumu’ah with the last Jumu’ah, so that it is announced after the clocks change", () => {
@@ -106,7 +113,7 @@ describe("the month", () => {
   test("lists the new times of every month in columns, without a column for a prayer that keeps its time", () => {
     for (const month of ["2026-12", ...Array.from({ length: 12 }, (_, m) => `2027-${String(m + 1).padStart(2, "0")}`)]) {
       const { names, lines } = listed(month);
-      expect(lines.flatMap(({ date, cells }) => cells.flatMap((time, n) => (time ? [`${date} ${names[n]} ${time}`] : []))), month).toEqual(fresh(month));
+      expect(lines.flatMap(({ date, cells }) => cells.flatMap((time, n) => (time && !time.startsWith("(") ? [`${date} ${names[n]} ${time}`] : []))), month).toEqual(fresh(month));
       for (const n of names.keys()) expect(lines.some(({ cells }) => cells[n]), `${names[n]} in ${month}`).toBe(true);
     }
     expect(listed("2027-04").names).toEqual(["Fajr", "Jumu’ah", "Asr", "Isha"]);
@@ -119,6 +126,17 @@ describe("the month", () => {
     const { names, lines } = listed("2027-02", timetable(later));
     expect(names).toEqual(["Fajr", "Dhuhr", "Asr"]);
     expect(lines.map(({ date, cells }) => `${date} ${cells[1]}`).filter((line) => /:/.test(line))).toEqual(["12 1:30 Jumu’ah", "13 1:00"]);
+  });
+
+  test("doesn’t say in the list that Fajr keeps its time on a day of Ramadan, and doesn’t call it new", () => {
+    const days = rows.map((r) => (r.date >= "2027-02-08" && r.date <= "2027-03-08" ? { ...r, fajr_jamaat: r.fajr + 20 } : r)), more = (r: DayRow, change: Partial<DayRow>): DayRow => (r.date >= "2027-02-12" ? { ...r, ...change } : r);
+    const cells = (on: DayRow[]): string[] => /<tr><th scope="row"><span class="wd">Fri<\/span> <b>12<.*?<\/tr>/s.exec(body("2027-02", timetable(on)))![0].match(/<td.*?<\/td>/g)!;
+    const later = days.map((r) => more(r, { isha_jamaat: r.isha_jamaat! + 5 }));
+    // Fajr moves along to 6:18, and Isha has a new time.
+    expect(cells(later)[0]).toBe('<td><i class="vh">not new, </i>6:18</td>');
+    expect(cells(later).join("")).toContain('<i class="pill">');
+    // Without a time there is nothing to say.
+    expect(cells(later.map((r) => (r.date === "2027-02-12" ? { ...r, fajr_jamaat: null } : r)))[0]).toBe("<td></td>");
   });
 
   test("doesn’t say that nothing changes when Jama’ah times are missing", () => {

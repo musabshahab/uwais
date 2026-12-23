@@ -66,12 +66,49 @@ function makeDay(ms: number, row: DayRow | undefined): Day {
   return { ms, known: true, friday, names, begins, at: begins, plain, jamaat: plain.map((t, i) => (i === 2 ? (jumuah ?? t) : t)) };
 }
 
+/** How far to look for another day with the same prayer: over a Friday that has none, but not over a season. */
+const LOOK = 14;
+
+/** The times as they are shown, with Jumu’ah in place of Dhuhr on a Friday, or without Jumu’ah. */
+export type Times = "jamaat" | "plain";
+
+/** The days before or after one on which the same prayer has a Jama’ah, the nearest first. */
+function* beside(table: Timetable, day: Day, i: number, by: 1 | -1, times: Times): Generator<Day> {
+  for (let n = 1; n <= LOOK; n++) {
+    const other = table.day(day.ms + by * n * DAY_MS);
+    if (other[times][i] != null && (times === "plain" || other.names[i] === day.names[i])) yield other;
+  }
+}
+
+/** The day on which the same prayer was last held, so the last Friday for Jumu’ah. Undefined when it is too long ago. */
+export const lastHeld = (table: Timetable, day: Day, i: number): Day | undefined => beside(table, day, i, -1, "jamaat").next().value ?? undefined;
+
+/** The nearest time before or after a day that the prayer began at another minute or had another Jama’ah, and by how much. */
+function nearestMove(table: Timetable, day: Day, i: number, by: 1 | -1, times: Times): { begins: Minutes; jamaat: Minutes } | null {
+  for (const other of beside(table, day, i, by, times)) {
+    const begins = other.begins[i]! - day.begins[i]!, jamaat = other[times][i]! - day[times][i]!;
+    if (begins || jamaat) return { begins, jamaat };
+  }
+  return null;
+}
+
 /**
- * Whether a Jama’ah has only moved along with the beginning of its prayer, by as many minutes, and so has no new time
- * to announce. Fajr’s does that every day of Ramadan. When the clocks change, both can move by an hour, and that is a
- * new time all the same.
+ * Whether a Jama’ah has only moved along with the beginning of its prayer from one day to another, by as many minutes, and
+ * so has no new time to announce. Fajr’s does that every day of Ramadan. It has to do so before and after as well: people
+ * think that a time stays until they are told otherwise, and one that stays from now on is worth telling too. When the
+ * clocks change, both can move by an hour, and that is a new time all the same.
  */
-export const movedAlong = (begins: Minutes, jamaat: Minutes): boolean => jamaat === begins && Math.abs(begins) < 45;
+export function movedAlong(table: Timetable, from: Day, to: Day, i: number, times: Times): boolean {
+  const begins = to.begins[i]! - from.begins[i]!;
+  return to[times][i]! - from[times][i]! === begins && Math.abs(begins) < 45
+    && nearestMove(table, from, i, -1, times)?.jamaat !== 0 && nearestMove(table, to, i, 1, times)?.jamaat !== 0;
+}
+
+/** Whether a Jama’ah goes on moving with the beginning of its prayer after this day, instead of keeping its time. */
+export function movesOn(table: Timetable, day: Day, i: number, times: Times): boolean {
+  const next = nearestMove(table, day, i, 1, times);
+  return next != null && next.jamaat === next.begins;
+}
 
 export interface Next {
   /** Which column. */

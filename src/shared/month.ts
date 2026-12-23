@@ -1,6 +1,6 @@
 /** One month of the timetable: a straight lane for every prayer's Jama’ah, on which gold marks each new time. */
 
-import { COLUMNS, movedAlong, type Day, type Timetable } from "./day.ts";
+import { COLUMNS, lastHeld, movedAlong, type Day, type Timetable } from "./day.ts";
 import { hijri } from "./hijri.ts";
 import { DAY_MS, formatDay, time12, toDate, toMs, type Minutes } from "./times.ts";
 
@@ -56,24 +56,17 @@ export function monthLinks(table: Timetable, month: number): string {
 
 const SUNRISE = 1, DHUHR = 2, MAGHRIB = 4;
 
-/** How far back to look for the last time of the same prayer: over a Friday that has none, but not over a season. */
-const LOOK_BACK = 14;
-
 /**
  * Whether a Jama’ah time starts on this day: whether the same prayer had another time when it was last held. So
  * Jumu’ah is compared with the last Jumu’ah and Dhuhr with the last Dhuhr, which may have different times.
- * Maghrib moves daily with the sun, so it is never new. Fajr does the same in Ramadan, and is new on its first day
- * and on the day after it.
+ * Maghrib moves daily with the sun, so it is never new. Fajr does the same in Ramadan. It is new when that starts and
+ * when it ends, and when the clocks change in between.
  */
 export function isNew(table: Timetable, day: Day, i: number): boolean {
-  const time = day.jamaat[i];
-  if (i === MAGHRIB || time == null) return false;
-  for (let n = 1; n <= LOOK_BACK; n++) {
-    const last = table.day(day.ms - n * DAY_MS);
-    if (last.names[i] === day.names[i] && last.jamaat[i] != null) return last.jamaat[i] !== time && !movedAlong(day.begins[i]! - last.begins[i]!, time - last.jamaat[i]!);
-  }
-  // Nothing to compare with, as at the start of the timetable.
-  return false;
+  if (i === MAGHRIB || day.jamaat[i] == null) return false;
+  // At the start of the timetable there is nothing to compare with.
+  const last = lastHeld(table, day, i);
+  return last != null && last.jamaat[i] !== day.jamaat[i] && !movedAlong(table, last, day, i, "jamaat");
 }
 
 const HEADINGS = ["Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"];
@@ -85,7 +78,8 @@ const pill = (day: Day, i: number): string => `<i class="pill">${time12(day.jama
 
 /**
  * The month's new times, in a box that is the same on every screen and in every month. It opens to a small table, with
- * a column for every prayer that gets a new time in this month, and a dot where that prayer keeps its time.
+ * a column for every prayer that gets a new time in this month. Where that prayer has no new time on a day, there is a
+ * dot if it keeps its time, and the time itself, not in gold, if it is only moving along with the sun.
  */
 function newsHtml(table: Timetable, days: Day[]): string {
   const news = days.map((day) => ({ day, on: newOn(table, day) })).filter(({ on }) => on.length);
@@ -95,10 +89,14 @@ function newsHtml(table: Timetable, days: Day[]): string {
     const names = new Set(news.filter(({ on }) => on.includes(i)).map(({ day }) => day.names[i]!));
     return { i, name: names.size === 1 ? [...names][0]! : HEADINGS[i]! };
   });
-  const cell = (day: Day, i: number, name: string): string =>
-    day.names[i] === name || i !== DHUHR ? `<td>${pill(day, i)}</td>` : `<td class="two">${pill(day, i)}<small>${day.names[i]}</small></td>`;
+  const cell = (day: Day, i: number, name: string, time: string): string =>
+    day.names[i] === name || i !== DHUHR ? `<td>${time}</td>` : `<td class="two">${time}<small>${day.names[i]}</small></td>`;
+  const other = (day: Day, i: number, name: string): string => {
+    if (day.jamaat[i] == null) return "<td></td>";
+    return lastHeld(table, day, i)?.jamaat[i] === day.jamaat[i] ? '<td class="same"><i class="vh">no change</i></td>' : cell(day, i, name, `<i class="vh">not new, </i>${time12(day.jamaat[i]!)}`);
+  };
   const lines = news.map(({ day, on }) => `<tr><th scope="row"><span class="wd">${formatDay(day.ms, { weekday: "short" })}</span> <b>${new Date(day.ms).getUTCDate()}</b></th>` +
-    columns.map(({ i, name }) => (on.includes(i) ? cell(day, i, name) : '<td class="same"><i class="vh">no change</i></td>')).join("") + "</tr>").join("");
+    columns.map(({ i, name }) => (on.includes(i) ? cell(day, i, name, pill(day, i)) : other(day, i, name))).join("") + "</tr>").join("");
   return `<details class="mnew"><summary><span><b>New Jama’ah times</b> on ${news.length} day${news.length === 1 ? "" : "s"}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></summary>
 <table><colgroup><col class="w-n">${columns.map(() => "<col>").join("")}</colgroup><thead><tr><th scope="col">Date</th>${columns.map(({ name }) => `<th scope="col">${name}</th>`).join("")}</tr></thead><tbody>${lines}</tbody></table></details>`;
 }

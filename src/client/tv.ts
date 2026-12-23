@@ -76,13 +76,28 @@ function nextLine(): void {
   }, stillness.matches ? 0 : 800);
 }
 
-/** Cuts a line that is too wide into pieces, which take turns. Each piece of "From Sunday 28 March: …" says the day again. */
+/** Cuts a line that is too long into pieces, which take turns. Each piece of "From Sunday 28 March: …" says the day again. */
 function fitting(line: string, ticker: HTMLElement): string[] {
-  const c = document.createElement("canvas").getContext("2d")!, { fontWeight, fontSize, fontFamily } = getComputedStyle(ticker);
+  const c = document.createElement("canvas").getContext("2d")!, { fontWeight, fontSize, fontFamily, whiteSpace } = getComputedStyle(ticker);
   c.font = `${fontWeight} ${fontSize} ${fontFamily}`;
-  const fits = (text: string): boolean => c.measureText(text).width < ticker.clientWidth;
+  // An upright screen is narrow and has room for two rows.
+  const rows = whiteSpace === "nowrap" ? 1 : 2;
+  const fits = (text: string): boolean => {
+    let n = 1, row = "";
+    for (const word of text.split(" ")) {
+      const longer = row ? `${row} ${word}` : word;
+      if (c.measureText(longer).width < ticker.clientWidth) row = longer;
+      else {
+        n++;
+        row = word;
+      }
+    }
+    return n <= rows;
+  };
   if (fits(line)) return [line];
-  const [, start = "", rest = line] = /^(From [^:]+: )(.+)$/.exec(line) ?? [], gap = start ? ", " : " ";
+  const [, start = "", rest = line] = /^(From [^:]+: )(.+)$/.exec(line) ?? [];
+  // An announcement can start like that too, and go on without a comma.
+  const gap = start && rest.split(", ").every((part) => fits(start + part)) ? ", " : " ";
   const pieces: string[] = [];
   let piece = "";
   for (const part of rest.split(gap)) {
