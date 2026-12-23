@@ -330,7 +330,7 @@ class Starlings implements Passer {
   private pictures: Pictures | null = null;
 
   constructor(air: Air) {
-    const small = air.w < 700, n = (this.n = small ? 380 : 600), list = (): Float32Array => new Float32Array(n);
+    const small = air.w < 700, n = (this.n = small ? 280 : 450), list = (): Float32Array => new Float32Array(n);
     [this.x, this.y, this.z, this.u, this.v, this.q, this.bx, this.by, this.bz] = [list(), list(), list(), list(), list(), list(), list(), list(), list()];
     this.after = new Int32Array(n);
     this.from = Math.random() < 0.5 ? -1 : 1;
