@@ -262,25 +262,33 @@ test("the sky stands still for someone who asked for less motion", async ({ page
 });
 
 /**
- * The sharpest straight edge from top to bottom in the sky, and the most that any spot changed since the last look, in
- * levels of brightness from 0 to 255.
+ * The sharpest straight edges in the sky, from top to bottom and from side to side, and the most that any spot changed
+ * since the last look, in levels of brightness from 0 to 255.
  */
-const lookAtClouds = (page: Page): Promise<{ edge: number; moved: number }> => page.evaluate(() => {
+const lookAtClouds = (page: Page): Promise<{ upright: number; level: number; moved: number }> => page.evaluate(() => {
   const { width: w, height: h } = document.querySelector<HTMLCanvasElement>("#gl")!, copy = Object.assign(document.createElement("canvas"), { width: w, height: h });
-  const pen = copy.getContext("2d")!, kept = window as unknown as { sky?: Float32Array };
+  const pen = copy.getContext("2d")!, kept = window as unknown as { lastSky?: Float32Array };
   pen.drawImage(document.querySelector<HTMLCanvasElement>("#gl")!, 0, 0);
-  const { data } = pen.getImageData(0, 0, w, h), sky = Float32Array.from({ length: w * h }, (_, i) => (data[i * 4]! + data[i * 4 + 1]! + data[i * 4 + 2]!) / 3), before = kept.sky;
-  kept.sky = sky;
-  let edge = 0;
-  for (let x = 2; x < w - 3; x++) {
-    for (let top = 0; top + 20 <= h; top += 10) {
-      let step = 0;
-      // From one pixel to the next, less what the slope on either side explains.
-      for (let i = top * w + x; i < (top + 20) * w; i += w) step += sky[i + 1]! - sky[i]! - (sky[i + 3]! - sky[i + 1]! + sky[i]! - sky[i - 2]!) / 4;
-      edge = Math.max(edge, Math.abs(step) / 20);
+  const { data } = pen.getImageData(0, 0, w, h), sky = Float32Array.from({ length: w * h }, (_, i) => (data[i * 4]! + data[i * 4 + 1]! + data[i * 4 + 2]!) / 3), before = kept.lastSky;
+  kept.lastSky = sky;
+  /** Across an edge the next pixel is `next` further on, and along it `along`. */
+  const sharpest = (across: number, next: number, length: number, along: number): number => {
+    let edge = 0;
+    for (let n = 2; n < across - 3; n++) {
+      for (let from = 0; from + 20 <= length; from += 10) {
+        let step = 0;
+        // From one pixel to the next, less what the slope on either side explains.
+        for (let k = from; k < from + 20; k++) {
+          const i = n * next + k * along;
+          step += sky[i + next]! - sky[i]! - (sky[i + 3 * next]! - sky[i + next]! + sky[i]! - sky[i - 2 * next]!) / 4;
+        }
+        edge = Math.max(edge, Math.abs(step) / 20);
+      }
     }
-  }
-  return { edge, moved: before ? sky.reduce((most, v, i) => Math.max(most, Math.abs(v - before[i]!)), 0) : 0 };
+    return edge;
+  };
+  const upright = sharpest(w, 1, h, w), level = sharpest(h, w, w, 1);
+  return { upright, level, moved: before ? sky.reduce((most, v, i) => Math.max(most, Math.abs(v - before[i]!)), 0) : 0 };
 });
 
 for (const path of ["/", "/tv"]) {
@@ -295,11 +303,16 @@ for (const path of ["/", "/tv"]) {
     await openAt(page, path, "2027-01-14T11:00:00Z");
     // Without a sky from the graphics chip the page shows a plain gradient, and nothing says so.
     await expect(page.locator("#gl")).toBeVisible();
-    expect((await lookAtClouds(page)).edge).toBeLessThan(2);
+    const smooth = async (): Promise<number> => {
+      const { upright, level, moved } = await lookAtClouds(page);
+      expect(upright).toBeLessThan(2);
+      // Clouds are flat, so from top to bottom they change faster by themselves.
+      expect(level).toBeLessThan(12);
+      return moved;
+    };
+    await smooth();
     for (let second = 0; second < 20; second++) await page.clock.fastForward(1000);
-    const { edge, moved } = await lookAtClouds(page);
-    expect(edge).toBeLessThan(2);
-    expect(moved).toBeGreaterThan(8);
+    expect(await smooth()).toBeGreaterThan(8);
   });
 }
 
