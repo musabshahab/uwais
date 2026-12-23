@@ -440,3 +440,52 @@ for (const width of [320, 390, 768, 1024, 1280, 1920]) {
     }
   });
 }
+
+test("the bottom of the page has two icons, which say what they are to screen readers", async ({ page }) => {
+  await openAt(page, "/", "2027-01-14T11:00:00Z");
+  const install = page.getByRole("button", { name: "Install the app" });
+  // Until the browser offers to install the site, there is nothing to press.
+  await expect(install).toBeHidden();
+  await page.evaluate(() => dispatchEvent(Object.assign(new Event("beforeinstallprompt", { cancelable: true }), { prompt: () => (document.title = "asked") })));
+  await expect(install).toBeVisible();
+  await expect(page.locator(".links")).toHaveText("");
+  await install.click();
+  await expect(page).toHaveTitle("asked");
+  await expect(install).toBeHidden();
+  await page.getByRole("link", { name: "TV screen" }).click();
+  await expect(page).toHaveURL(/\/tv$/);
+});
+
+for (const [name, agent, first, last] of [
+  ["Safari 27 on an iPhone", "(iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1", /^Tap the three lines to the left of the web address/, /^Tap View More, then Add to Home Screen/],
+  ["Safari 26 on an iPhone", "(iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1", /^Tap the three dots by the web address/, /^Tap View More, then Add to Home Screen/],
+  ["Safari 18 on an iPhone", "(iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1", /^Tap Share/, /^Scroll down and tap Add to Home Screen/],
+  ["Safari 27 on an iPad", "(Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15", /^Tap Share/, /^Tap View More, then Add to Home Screen/],
+  ["Chrome on an iPhone", "(iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/143.0.7499.92 Mobile/15E148 Safari/604.1", /^Tap Share/, /^Scroll down and tap Add to Home Screen/],
+] as const) {
+  test(`the install icon says what to tap: ${name}`, async ({ browser, baseURL }) => {
+    const page = await browser.newPage({ baseURL, userAgent: `Mozilla/5.0 ${agent}`, viewport: { width: 390, height: 664 } });
+    await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: false }));
+    await page.goto("/");
+    const icon = page.getByRole("button", { name: "Install the app" }), card = page.getByRole("dialog", { name: "Add this to your home screen" });
+    await icon.click();
+    await expect(card.getByRole("listitem").first()).toHaveText(first);
+    await expect(card.getByRole("listitem").last()).toHaveText(last);
+    await card.getByRole("button", { name: "Done" }).click();
+    await expect(card).toHaveCount(0);
+    // A tap on the words leaves the card open, and one beside it closes it.
+    await icon.click();
+    await card.getByRole("heading").click();
+    await expect(card).toBeInViewport({ ratio: 1 });
+    await page.mouse.click(195, 20);
+    await expect(card).toHaveCount(0);
+    await page.close();
+  });
+}
+
+test("once the site is on an iPhone's home screen, it no longer offers to install itself", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
+  await openAt(page, "/", "2027-01-14T11:00:00Z");
+  await expect(page.getByRole("link", { name: "TV screen" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Install the app" })).toBeHidden();
+});
