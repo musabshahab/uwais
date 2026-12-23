@@ -197,7 +197,7 @@ details.mnew > span { display: inline-block; margin: 10px 18px 0 0; }
 .mt .ja small { display: block; font-size: 14px; font-weight: 700; line-height: 1; }
 .mt .new i:not(.vh) { background: var(--gold); color: #101a3a; border-radius: 9px; padding: 2px 8px; }
 .mt .new small { margin-top: 4px; }
-/* One bar behind a Jama’ah time, for as many days as it stays the same. It covers the line between two days. */
+/* One bar behind a prayer’s Jama’ah times, all the way down the month. It covers the line between two days. */
 .lane { position: absolute; left: 50%; right: 3px; top: 0; bottom: -1px; background: var(--lane); }
 .lane.s { top: 3px; border-radius: 13px 13px 0 0; }
 .lane.e { bottom: 3px; border-radius: 0 0 13px 13px; }

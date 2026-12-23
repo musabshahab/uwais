@@ -1,4 +1,4 @@
-/** One month of the timetable: a lane for every prayer's Jama’ah, which breaks where the time changes. */
+/** One month of the timetable: a straight lane for every prayer's Jama’ah, on which gold marks each new time. */
 
 import { COLUMNS, type Day, type Timetable } from "./day.ts";
 import { hijri } from "./hijri.ts";
@@ -126,7 +126,7 @@ function row(table: Timetable, day: Day, today: number, shift: number, first: bo
     const begins = `<span class="be">${i === SUNRISE ? "" : '<i class="vh">begins </i>'}${time12(day.begins[i]!)}</span>`;
     if (i === SUNRISE) return `<td><div class="c one">${begins}</div></td>`;
     const jamaat = day.jamaat[i], fresh = isNew(table, day, i), friday = jumuah && i === DHUHR;
-    const starts = first || fresh || yesterday.jamaat[i] == null, ends = last || isNew(table, tomorrow, i) || tomorrow.jamaat[i] == null;
+    const starts = first || yesterday.jamaat[i] == null, ends = last || tomorrow.jamaat[i] == null;
     const lane = jamaat == null ? "" : `<i class="lane${starts ? " s" : ""}${ends ? " e" : ""}"></i>`;
     const time = jamaat == null ? "" : `<span class="ja${fresh ? " new" : ""}">${friday ? "" : '<i class="vh">Jama’ah </i>'}<i>${time12(jamaat)}</i>${friday ? "<small>Jumu’ah</small>" : ""}</span>`;
     return `<td><div class="c">${lane}${begins}${time}</div></td>`;

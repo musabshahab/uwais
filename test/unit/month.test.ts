@@ -104,21 +104,20 @@ describe("the month", () => {
     expect(shown).toHaveLength(375);
   });
 
-  test("breaks a lane exactly where a time is new", () => {
+  test("marks a new time only with gold, on lanes that run straight down the month", () => {
     for (const month of ["2026-12", "2027-01", "2027-03", "2027-10"]) {
-      const html = body(month), count = (what: RegExp): number => html.match(what)?.length ?? 0;
-      // Every lane starts on the first day and ends on the last, whether or not a time is new on the first.
-      const breaks = 5 + fresh(month).filter((t) => !t.startsWith("01")).length;
-      expect(count(/class="lane s( e)?"/g), month).toBe(breaks);
-      expect(count(/class="lane( s)? e"/g), month).toBe(breaks);
-      expect(count(/class="ja new"/g), month).toBe(fresh(month).length);
+      const days = body(month).match(/<tr class="day-row.*/g)!, count = (html: string, what: RegExp): number => html.match(what)?.length ?? 0;
+      expect(count(days[0]!, /class="lane s"/g), month).toBe(5);
+      expect(count(days[days.length - 1]!, /class="lane e"/g), month).toBe(5);
+      expect(count(days.slice(1, -1).join(""), /class="lane"/g), month).toBe((days.length - 2) * 5);
+      expect(count(days.join(""), /class="ja new"/g), month).toBe(fresh(month).length);
     }
   });
 
   test("breaks every lane where days are missing", () => {
     const html = body("2027-01", timetable(rows.filter((r) => r.date !== "2027-01-05")));
     expect(html.match(/class="day-row/g)).toHaveLength(30);
-    expect(html.match(/class="lane s"/g)).toHaveLength(5 + 5 + 3);
+    expect(html.match(/class="lane s"/g)).toHaveLength(5 + 5);
   });
 
   test("shows a day without a Jama’ah time as empty, and not as a time", () => {
@@ -126,8 +125,8 @@ describe("the month", () => {
     expect(html.match(/class="ja/g)).toHaveLength(31 * 5 - 1);
     // The lane stops before it and starts again after it.
     expect(html.match(/class="lane/g)).toHaveLength(31 * 5 - 1);
-    expect(html.match(/class="lane s"/g)).toHaveLength(5 + 3 + 1);
-    expect(html.match(/class="lane e"/g)).toHaveLength(5 + 3 + 1);
+    expect(html.match(/class="lane s"/g)).toHaveLength(5 + 1);
+    expect(html.match(/class="lane e"/g)).toHaveLength(5 + 1);
     expect(html).not.toMatch(/NaN|null|undefined/);
   });
 

@@ -87,7 +87,7 @@ describe("the sheet of a month", () => {
     expect(bodyRows(march).indexOf(line[0]!)).toBe(27);
     expect(picture(march)).toContain("until the 27th");
     expect(picture(sheet("2027-03", without("2027-03-24", "2027-03-25", "2027-03-26", "2027-03-27", "2027-03-28")))).toContain("until the 23rd");
-    // The lane of Maghrib, which has no gold patch to break it, ends before the gap.
+    // Every lane ends before the gap.
     expect(sheetLanes(march)[26]).toEqual(["e", "e", "e", "e", "e"]);
     expect(sheet("2027-10", without("2027-10-31"))).not.toContain("The clocks go");
   });
@@ -101,7 +101,7 @@ describe("the sheet of a month", () => {
     expect(sheetLanes(sheet("2027-10")).slice(29)).toEqual([["e", "e", "e", "e", "e"], ["se", "se", "se", "se", "se"]]);
     // Nobody knows the times of a day that is missing.
     const gap = without("2027-01-12", "2027-01-13");
-    expect(sheetLanes(sheet("2027-01", gap)).slice(10, 12)).toEqual([["e", "e", "e", "e", "e"], ["s", "s", "se", "s", "s"]]);
+    expect(sheetLanes(sheet("2027-01", gap)).slice(10, 12)).toEqual([["e", "e", "e", "e", "e"], ["s", "s", "s", "s", "s"]]);
     expect(sheetLanes(sheet("2027-01", gap))).toEqual(pageLanes("2027-01", gap));
   });
 

@@ -117,13 +117,13 @@ function times(table: Timetable, days: Day[], shift: number): string {
 
   const rows = days.map((day, n) => {
     const h = hijri(day.ms, shift), named = n === 0 || h.day === 1, moved = clocks(days, n);
-    // A lane says that a time stays the same, which nobody knows of a day that is missing.
+    // A lane ends where days are missing, as on the month page, and not where a time is new.
     const before = follows(days[n - 1], day) ? days[n - 1] : undefined, after = follows(day, days[n + 1]) ? days[n + 1] : undefined;
     const cells = COLUMNS.map((i) => {
       const begins = `<td><span style="width:${wide[i]}">${text(day.begins[i])}</span></td>`;
       if (i === SUNRISE) return begins;
       const fresh = isNew(table, day, i), none = day.jamaat[i] == null;
-      const starts = !before || fresh || before.jamaat[i] == null || moved, ends = !after || isNew(table, after, i) || after.jamaat[i] == null || clocks(days, n + 1);
+      const starts = !before || before.jamaat[i] == null || moved, ends = !after || after.jamaat[i] == null || clocks(days, n + 1);
       const lane = none ? "" : `<i class="p-l${starts ? " p-s" : ""}${ends ? " p-e" : ""}"></i>`;
       return `${begins}<td class="p-j${fresh ? " p-new" : ""}">${lane}<b><span>${text(day.jamaat[i])}</span></b>${isJumuah(day) && i === DHUHR ? "<small>Jumu’ah</small>" : ""}</td>`;
     }).join("<td></td>");
