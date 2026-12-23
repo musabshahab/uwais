@@ -4,7 +4,7 @@ import year from "../../seed/2027.csv?raw";
 import { paper } from "../../src/client/paper.ts";
 import { plan } from "../../src/shared/check.ts";
 import { COLUMNS, Timetable } from "../../src/shared/day.ts";
-import { isNew } from "../../src/shared/month.ts";
+import { isNew, monthBody } from "../../src/shared/month.ts";
 import { mergeSheets, readCsv, readSheet } from "../../src/shared/sheet.ts";
 import { DEFAULT_SITE, type Site } from "../../src/shared/site.ts";
 import { DAY_MS, formatDay, isFriday, pack, time12, toDate, toMs, type DayRow } from "../../src/shared/times.ts";
@@ -17,6 +17,12 @@ const MONTHS = ["2026-12", ...Array.from({ length: 12 }, (_, m) => `2027-${Strin
 const sheet = (month: string, on = table, site: Partial<Site> = {}): string => paper(on, toMs(month + "-01"), { ...DEFAULT_SITE, ...site }, "uwaisfoundation.com");
 const plain = (html: string): string => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 const part = (html: string, from: string, to: string): string => plain(html.split(from)[1]!.split(to)[0]!);
+/** Without the days of which the date is given. */
+const without = (...dates: string[]): Timetable => timetable(rows.filter((r) => !dates.includes(r.date)));
+/** Where each lane of a row starts and ends, such as "se" for a time of one day, for the sheet and for the page. */
+const lanes = (row: string, lane: RegExp): string[] => [...row.matchAll(lane)].map(([, start, end]) => (start ? "s" : "") + (end ? "e" : ""));
+const sheetLanes = (html: string): string[][] => bodyRows(html).filter((row) => !row.includes('class="p-clocks"')).map((row) => lanes(row, /<i class="p-l( p-s)?( p-e)?">/g));
+const pageLanes = (month: string, on = table): string[][] => bodyRows(monthBody(on, toMs(month + "-01"), 0, 0)).map((row) => lanes(row, /<i class="lane( s)?( e)?">/g));
 const notes = (html: string): string => part(html, '<div class="p-foot">', "</div>");
 const picture = (html: string): string => part(html, "</defs>", "</svg>");
 const bodyRows = (html: string): string[] => html.split("<tbody>")[1]!.split("</tbody>")[0]!.split("</tr>").filter(Boolean);
@@ -75,6 +81,30 @@ describe("the sheet of a month", () => {
     expect(picture(sheet("2027-10"))).toContain("on the 31st");
   });
 
+  test("still tells it when the day of the change is missing", () => {
+    const march = sheet("2027-03", without("2027-03-28")), line = bodyRows(march).filter((row) => row.includes("The clocks go"));
+    expect(line.map(plain)).toEqual(["The clocks go forward 1 hour"]);
+    expect(bodyRows(march).indexOf(line[0]!)).toBe(27);
+    expect(picture(march)).toContain("until the 27th");
+    expect(picture(sheet("2027-03", without("2027-03-24", "2027-03-25", "2027-03-26", "2027-03-27", "2027-03-28")))).toContain("until the 23rd");
+    // The lane of Maghrib, which has no gold patch to break it, ends before the gap.
+    expect(sheetLanes(march)[26]).toEqual(["e", "e", "e", "e", "e"]);
+    expect(sheet("2027-10", without("2027-10-31"))).not.toContain("The clocks go");
+  });
+
+  test("breaks its lanes where the page does, and where the clocks change", () => {
+    const different = MONTHS.flatMap((month) => {
+      const page = pageLanes(month), first = month === "2026-12" ? 22 : 1;
+      return sheetLanes(sheet(month)).flatMap((row, n) => (String(row) === String(page[n]) ? [] : [`${month}-${first + n}`]));
+    });
+    expect(different).toEqual(["2027-03-27", "2027-03-28", "2027-10-30", "2027-10-31"]);
+    expect(sheetLanes(sheet("2027-10")).slice(29)).toEqual([["e", "e", "e", "e", "e"], ["se", "se", "se", "se", "se"]]);
+    // Nobody knows the times of a day that is missing.
+    const gap = without("2027-01-12", "2027-01-13");
+    expect(sheetLanes(sheet("2027-01", gap)).slice(10, 12)).toEqual([["e", "e", "e", "e", "e"], ["s", "s", "se", "s", "s"]]);
+    expect(sheetLanes(sheet("2027-01", gap))).toEqual(pageLanes("2027-01", gap));
+  });
+
   test("leaves out what isn’t known, and says so", () => {
     const some = notes(sheet("2027-01", timetable(rows.map((r) => (r.date === "2027-01-20" ? { ...r, isha_jamaat: null } : r)))));
     expect(some).toContain("Some Jama’ah times haven’t been added yet");
@@ -89,8 +119,8 @@ describe("the sheet of a month", () => {
     const moved = rows.map((r) => (isFriday(toMs(r.date)) ? { ...r, jumuah: r.date < "2027-01-15" ? 780 : 795 } : r));
     expect(notes(sheet("2027-01", timetable(moved)))).not.toContain("Jumu’ah is at");
     expect(notes(sheet("2027-02", timetable(moved)))).toContain("Jumu’ah is at 1:15 every Friday");
-    const without = rows.map((r) => (r.date === "2027-01-15" ? { ...r, jumuah: null } : r));
-    expect(notes(sheet("2027-01", timetable(without)))).not.toContain("Jumu’ah is");
+    const none = rows.map((r) => (r.date === "2027-01-15" ? { ...r, jumuah: null } : r));
+    expect(notes(sheet("2027-01", timetable(none)))).not.toContain("Jumu’ah is");
     // The Dhuhr before it has had this time since the clocks changed, so its gold patch needs a word.
     expect(MONTHS.filter((month) => notes(sheet(month)).includes("Jumu’ah is now at"))).toEqual(["2027-04", "2027-11"]);
   });

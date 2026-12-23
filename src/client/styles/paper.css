@@ -76,12 +76,13 @@
 
 .p-foot { position: absolute; left: 11mm; right: 11mm; bottom: .2mm; display: flex; justify-content: space-between; align-items: flex-end; font-size: 9.5pt; line-height: 4.65mm; }
 .p-foot p { max-width: 92mm; white-space: pre-wrap; text-wrap: balance; }
-.p-foot p:last-child { text-align: right; }
+.p-foot p:last-child { max-width: 114mm; overflow-wrap: anywhere; text-align: right; }
 .p-key { display: inline-block; width: 12mm; margin-right: 1mm; padding: .25mm 0; text-align: center; line-height: 1; font-size: 10pt; font-weight: 750; }
 
 /* ---------- a month with few days ---------- */
 
 .p-few .p-month { font-size: 52pt; }
+.p-few .p-name { max-width: 66mm; }
 .p-few .p-hijri { top: 32mm; font-size: 15pt; }
 .p-few tbody td { font-size: 12.5pt; }
 .p-few .p-d i { width: 10.2mm; }

@@ -370,9 +370,22 @@ details.mnew > span { display: inline-block; margin: 10px 18px 0 0; }
     color-scheme: light;
   }
   body { background: #fff; color: #000; }
-  .bar nav, .mnav, .months, .mhead #town, footer .links { display: none; }
-  .bar, .mhead { background: none; color: #000; }
-  footer, footer b { color: #000; }
+  .bar nav, .mnav, .months, .mhead #town, .mkey, footer .links { display: none !important; }
+  .bar, .mhead { background: none; color: #000; padding: 0; }
+  .name { min-height: 0; }
+  footer { border: 0; padding: 2mm 0 0; font-size: 9.5pt; color: #000; }
+  footer b { display: none; }
+  /* A month still fits on one sheet, in colour. Only here: the dark land of the other pages would be printed too, under black text. */
+  .mbody { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .mtitle { padding: 0; }
+  .mtitle > div { display: flex; width: 100%; justify-content: space-between; align-items: baseline; }
+  .mtitle h1 { font-size: 27pt; }
+  .mtitle p { font-size: 11pt; margin: 0; }
+  .mnew { padding: 2mm 0 .5mm; font-size: 10.5pt; }
+  .mt thead th { position: static; font-size: 11.5pt; padding: 1mm 0 1.6mm; }
+  .mt tr { break-inside: avoid; }
+  .mt .new i:not(.vh) { padding: .6mm 1.2mm; }
+  .mnote { padding: 3mm 0 0; font-size: 9.5pt; }
   .w-d { width: 19mm; }
   .w-h { width: 23mm; }
   .w-s { width: 16mm; }

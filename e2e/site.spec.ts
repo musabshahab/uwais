@@ -380,7 +380,9 @@ test("the month is light while the sun is up, and dark from Maghrib", async ({ p
   await openAt(page, "/timetable", "2027-01-15T08:18:30Z");
   const html = page.locator("html"), paper = (): Promise<string> => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   await expect(html).toHaveAttribute("data-look", "night");
-  const dark = await paper();
+  // The server goes by the real time. By day it sends a light page, which then takes a moment to turn dark.
+  const dark = "rgb(9, 15, 39)";
+  await expect.poll(paper).toBe(dark);
   await page.clock.fastForward(60_000);
   await expect(html).toHaveAttribute("data-look", "day");
   await expect.poll(paper).not.toBe(dark);
@@ -430,6 +432,10 @@ async function everyMonth(page: Page, site: object, visit: (month: string) => Pr
 for (const [name, change, site] of [
   ["with the times as they are", (days: DayTuple[]) => days, {}],
   ["with the mosque’s address", (days: DayTuple[]) => days, CONTACT],
+  // As long as /admin lets them be. The name once reached the year of December 2026, and the address the last day of October 2027.
+  ["with a long name and address", (days: DayTuple[]) => days, {
+    name: "Uwais Foundation Leicester", address: "UNIT 12 EXAMPLE BUSINESS PARK, ".repeat(7).slice(0, 200).trim(), phone: "0116 496 0000 or 07700 900000 (evenings)", email: `${"office".repeat(9)}@example.org.uk`,
+  }],
   // The eighth value of a day is the Fajr Jama’ah.
   ["with a Fajr Jama’ah that moves every day", (days: DayTuple[]) => days.map((day, n) => day.with(7, (day[7] as number) - (n % 2) * 5) as DayTuple), CONTACT],
   // Short months have a larger picture. Each of these was once too wide, or had words on top of each other.
@@ -496,6 +502,10 @@ test("without a script, the month page is printed inside the paper’s margins, 
   await expect(page.locator("#mt")).toBeVisible();
   await expect(page.locator("#paper")).toBeHidden();
   await expect(page.locator(".mt .lane").first()).toHaveCSS("background-color", "rgb(230, 237, 245)");
+  await expect(page.locator(".mt")).toHaveCSS("print-color-adjust", "exact");
+  await expect(page.locator(".mnav")).toBeHidden();
+  // March has more changes than most months, and still fits on one sheet.
+  expect((await page.pdf({ preferCSSPageSize: true })).toString("latin1").match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
   await context.close();
 });
 

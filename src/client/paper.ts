@@ -32,6 +32,8 @@ const PICTURE = 60, TALLEST = 14;
 const span = (minutes: number): string =>
   [[Math.floor(minutes / 60), "hour"], [minutes % 60, "minute"]].filter(([n]) => n).map(([n, unit]) => `${n} ${unit}${n === 1 ? "" : "s"}`).join(" ");
 
+const nth = (n: number): string => n + ((n % 100 > 10 && n % 100 < 14 ? "" : ["", "st", "nd", "rd"][n % 10]) || "th");
+
 /** What the daylight does this month, in a few words. */
 function daylight(days: Day[]): string {
   const light = days.map((day) => day.at[MAGHRIB]! - day.at[SUNRISE]!), first = light[0]!, last = light[light.length - 1]!;
@@ -49,8 +51,8 @@ function picture(days: Day[], head: number, long: boolean): string {
   const big = Math.min(1.9, head / PICTURE), text = 1 + (big - 1) * 0.3;
   const ground = head - 10.6 * text, horizon = ground - 5.6 * big;
   // When the clocks go forward, the last days stand aside to the right. The suns and their names stand there too, at the open end of the path.
-  const moved = days.find((day, n) => n > 0 && clocks(day)), last = days[days.length - 1]!;
-  const shown = moved && clocks(moved) > 0 ? last : days[Math.floor((days.length - 1) / 2)]!, at = shown.at;
+  const turn = days.findIndex((_, n) => clocks(days, n)), later = clocks(days, turn) > 0, last = days[days.length - 1]!;
+  const shown = later ? last : days[Math.floor((days.length - 1) / 2)]!, at = shown.at;
   // As wide as the names at both ends allow.
   const room = WIDE / 2 - 13 - 7.5 * text, hour = Math.min(8.3 * (1 + (big - 1) * 0.6), room / (Math.max(760 - at[FAJR]!, at[ISHA]! - 760) / 60));
   const x = (m: Minutes): number => WIDE / 2 + ((m - 760) / 60) * hour;
@@ -76,9 +78,9 @@ function picture(days: Day[], head: number, long: boolean): string {
 
   // Says under the part of the path that has no suns which days it belongs to.
   let aside = "";
-  if (moved) {
-    const later = clocks(moved) > 0, day = later ? days[0]! : last, m = day.at[MAGHRIB]! - 100, n = new Date(moved.ms - (later ? DAY_MS : 0)).getUTCDate();
-    aside = `<text class="p-small" x="${(x(m) - 3.4).toFixed(2)}" y="${(above(sunOf(day).height(m)) + 3).toFixed(2)}" text-anchor="end">${later ? "until" : moved === last ? "on" : "from"} the ${n}${n === 31 ? "st" : "th"}</text>`;
+  if (turn > 0) {
+    const day = later ? days[0]! : last, m = day.at[MAGHRIB]! - 100, date = new Date(days[later ? turn - 1 : turn]!.ms).getUTCDate();
+    aside = `<text class="p-small" x="${(x(m) - 3.4).toFixed(2)}" y="${(above(sunOf(day).height(m)) + 3).toFixed(2)}" text-anchor="end">${later ? "until" : days[turn] === last ? "on" : "from"} the ${nth(date)}</text>`;
   }
 
   // The masjid stands a little to the left, so that a low winter sun is not behind its dome.
@@ -97,8 +99,11 @@ ${sun(DHUHR, 3)}${sun(ASR, 2.4)}${sun(FAJR, 1.7)}${sun(ISHA, 1.7)}
 
 /* ---------- the times ---------- */
 
-/** Minutes the UK clocks moved in the night before this day: 60 forward in March, -60 back in October. */
-const clocks = (day: Day): number => ukOffset(day.ms + DAY_MS / 2) - ukOffset(day.ms - DAY_MS / 2);
+/** Minutes the UK clocks moved between this day and the one printed before it: 60 forward in March, -60 back in October. */
+const clocks = (days: Day[], n: number): number => (days[n - 1] && days[n] ? ukOffset(days[n]!.ms + DAY_MS / 2) - ukOffset(days[n - 1]!.ms + DAY_MS / 2) : 0);
+
+/** Whether nothing is missing between two days. */
+const follows = (day: Day | undefined, next: Day | undefined): boolean => !!day && !!next && next.ms - day.ms === DAY_MS;
 
 const isJumuah = (day: Day): boolean => day.names[DHUHR] === "Jumu’ah";
 
@@ -111,16 +116,18 @@ function times(table: Timetable, days: Day[], shift: number): string {
   const wide = COLUMNS.map((i) => (days.some((day) => text(day.begins[i]).length > 4) ? "2.33em" : "1.81em"));
 
   const rows = days.map((day, n) => {
-    const h = hijri(day.ms, shift), named = n === 0 || h.day === 1, before = days[n - 1], after = days[n + 1];
+    const h = hijri(day.ms, shift), named = n === 0 || h.day === 1, moved = clocks(days, n);
+    // A lane says that a time stays the same, which nobody knows of a day that is missing.
+    const before = follows(days[n - 1], day) ? days[n - 1] : undefined, after = follows(day, days[n + 1]) ? days[n + 1] : undefined;
     const cells = COLUMNS.map((i) => {
       const begins = `<td><span style="width:${wide[i]}">${text(day.begins[i])}</span></td>`;
       if (i === SUNRISE) return begins;
       const fresh = isNew(table, day, i), none = day.jamaat[i] == null;
-      const starts = !before || fresh || before.jamaat[i] == null || (n > 0 && clocks(day)), ends = !after || isNew(table, after, i) || after.jamaat[i] == null || clocks(after);
+      const starts = !before || fresh || before.jamaat[i] == null || moved, ends = !after || isNew(table, after, i) || after.jamaat[i] == null || clocks(days, n + 1);
       const lane = none ? "" : `<i class="p-l${starts ? " p-s" : ""}${ends ? " p-e" : ""}"></i>`;
       return `${begins}<td class="p-j${fresh ? " p-new" : ""}">${lane}<b><span>${text(day.jamaat[i])}</span></b>${isJumuah(day) && i === DHUHR ? "<small>Jumu’ah</small>" : ""}</td>`;
     }).join("<td></td>");
-    const change = n > 0 && clocks(day) ? `<tr class="p-clocks"><td colspan="2"></td><td colspan="${COLS.length - 2}">The clocks go ${clocks(day) > 0 ? "forward" : "back"} 1 hour overnight</td></tr>` : "";
+    const change = moved ? `<tr class="p-clocks"><td colspan="2"></td><td colspan="${COLS.length - 2}">The clocks go ${moved > 0 ? "forward" : "back"} 1 hour${before ? " overnight" : ""}</td></tr>` : "";
     return `${change}<tr${isJumuah(day) ? ' class="p-fri"' : ""}><td class="p-d"><i>${formatDay(day.ms, { weekday: "short" })}</i><b>${new Date(day.ms).getUTCDate()}</b></td>` +
       `<td class="p-h${named ? " p-named" : ""}"><span>${h.day}</span>${named ? h.short : ""}</td>${cells}</tr>`;
   }).join("");
@@ -148,8 +155,19 @@ function notes(table: Timetable, days: Day[]): string[] {
   return lines;
 }
 
-/** Lines of about this many letters fit beside the notes. */
-const LETTERS = 46;
+/** Lines of this many letters fit beside the notes, also in capitals. */
+const LETTERS = 50;
+
+/** How many lines a text takes, broken between its words. */
+function linesOf(text: string): number {
+  let lines = 1, used = 0;
+  for (const { length } of text.split(/\s+/)) {
+    if (used && used + 1 + length > LETTERS) lines++, used = 0;
+    used += (used ? 1 : 0) + length;
+    while (used > LETTERS) lines++, used -= LETTERS;
+  }
+  return lines;
+}
 
 /** The sheet, or nothing for a month without times. */
 export function paper(table: Timetable, month: number, site: Site, host: string): string {
@@ -157,11 +175,12 @@ export function paper(table: Timetable, month: number, site: Site, host: string)
   if (!days.length) return "";
   const { title, note } = monthHead(table, month, site.hijriShift), [name, year] = title.split(" ") as [string, string];
   const left = notes(table, days);
-  const right = [site.address, [site.phone, site.email].filter(Boolean).join("   "), host].filter(Boolean);
-  const lines = Math.max(left.length, right.reduce((sum, text) => sum + Math.ceil(text.length / LETTERS), 0));
+  const contact = [site.phone, site.email].filter(Boolean), beside = contact.join("   ");
+  const right = [site.address, ...(beside.length > LETTERS ? contact : [beside]), host].filter(Boolean);
+  const lines = Math.max(left.length, right.reduce((sum, text) => sum + linesOf(text), 0));
 
   const foot = FOOT_EDGES + lines * FOOT_LINE;
-  const rest = HIGH - HEADING - foot - days.filter(isJumuah).length * FRIDAY - (days.some((day, n) => n > 0 && clocks(day)) ? CLOCKS : 0);
+  const rest = HIGH - HEADING - foot - days.filter(isJumuah).length * FRIDAY - (days.some((_, n) => clocks(days, n)) ? CLOCKS : 0);
   const row = Math.min(TALLEST, (rest - PICTURE) / days.length), head = rest - row * days.length;
   // The browser adds no address and no date where the paper has no margin. Only with a sheet: without one, the page itself is printed.
   return `<style>@page{size:A4 portrait;margin:0}</style><div class="sheet${head > 80 ? " p-few" : ""}" style="--row:${row.toFixed(3)}mm;--fri:${(row + FRIDAY).toFixed(3)}mm">
