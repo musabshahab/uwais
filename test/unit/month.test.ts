@@ -36,8 +36,8 @@ function fresh(month: string, on = table): string[] {
 
 describe("new Jama’ah times", () => {
   test("are the days on which a time starts", () => {
-    expect(fresh("2027-01")).toEqual(["15 Asr 2:45", "22 Fajr 6:45", "29 Asr 3:15"]);
-    expect(fresh("2027-03").slice(-4)).toEqual(["28 Fajr 5:45", "28 Dhuhr 1:30", "28 Asr 6:00", "28 Isha 9:15"]);
+    expect(fresh("2027-01")).toEqual(["15 Asr 2:45", "29 Asr 3:00"]);
+    expect(fresh("2027-03").slice(-4)).toEqual(["28 Fajr 5:45", "28 Dhuhr 1:30", "28 Asr 5:15", "28 Isha 9:15"]);
   });
 
   test("never include Maghrib, which moves with the sun", () => {
@@ -72,16 +72,16 @@ describe("new Jama’ah times", () => {
   test("are found after days that are missing or empty", () => {
     expect(fresh("2026-12")).toEqual([]);
     expect(fresh("2027-01", timetable(rows.filter((r) => r.date !== "2027-01-14")))).toEqual(fresh("2027-01"));
-    expect(fresh("2027-01", timetable(changed("2027-01-15", { asr_jamaat: null })))).toEqual(["16 Asr 2:45", "22 Fajr 6:45", "29 Asr 3:15"]);
+    expect(fresh("2027-01", timetable(changed("2027-01-15", { asr_jamaat: null })))).toEqual(["16 Asr 2:45", "29 Asr 3:00"]);
     // But not after so long that nobody would call it new.
-    expect(fresh("2027-01", timetable(rows.filter((r) => r.date < "2027-01-02" || r.date > "2027-01-21")))).toEqual(["29 Asr 3:15"]);
+    expect(fresh("2027-01", timetable(rows.filter((r) => r.date < "2027-01-02" || r.date > "2027-01-21")))).toEqual(["29 Asr 3:00"]);
   });
 });
 
 describe("the month", () => {
   test("starts with its new times, or with the next ones when it has none", () => {
-    expect(news("2027-01")).toBe("New Jama’ah times on 3 days Date Fajr Asr Fri 15 no change 2:45 Fri 22 6:45 no change Fri 29 no change 3:15");
-    expect(news("2027-12")).toBe("New Jama’ah times on 1 day Date Fajr Fri 10 7:00");
+    expect(news("2027-01")).toBe("New Jama’ah times on 2 days Date Asr Fri 15 2:45 Fri 29 3:00");
+    expect(news("2027-12")).toBe("New Jama’ah times on 1 day Date Fajr Fri 3 7:00");
     expect(news("2026-12")).toBe("No Jama’ah changes this month Next: Fri 15 Jan Asr 2:45");
     expect(news("2026-12", timetable(rows.filter((r) => r.date < "2027-01-15")))).toBe("No Jama’ah changes this month");
   });

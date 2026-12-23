@@ -113,9 +113,9 @@ describe("the words", () => {
   });
 
   test("across the clock changes the wait is real time", () => {
-    // By the clock alone these would be 6 h and 7 h 15 min.
+    // By the clock alone these would be 6 h and 7 h.
     expect(says("2027-03-27", "23:45")).toBe("Fajr Jama’ah | in 5 h 0 min 00 s | Begins 5:13 am tomorrow, Jama’ah 5:45 am");
-    expect(says("2027-10-30", "23:00")).toBe("Fajr Jama’ah | in 8 h 15 min 00 s | Begins 5:29 am tomorrow, Jama’ah 6:15 am");
+    expect(says("2027-10-30", "23:00")).toBe("Fajr Jama’ah | in 8 h 0 min 00 s | Begins 5:29 am tomorrow, Jama’ah 6:00 am");
   });
 
   test("a prayer without a jamaat time counts down to its athan and then moves on", () => {

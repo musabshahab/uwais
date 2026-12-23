@@ -50,6 +50,8 @@ npm run build                                       # type checks and builds
 
 `npm run load` takes any CSV or Excel timetable, checks it, and shows what it would change with `--dry-run`. With `--remote` it changes the real database, which needs `CLOUDFLARE_API_TOKEN`. Use the admin page for everyday changes.
 
+`npm run make-year -- 2028 2028.csv` makes the timetable of another year, as a file for the admin page. The beginnings are those of the same dates in `seed/2027.csv`, moved to that year’s clock changes. The Jama’ah times follow the mosque’s rules, which are in `scripts/timetable-rules.ts`. A test checks that the rules give `seed/2027.csv` back exactly, so change both together.
+
 ## Going live
 
 A push to `main` runs `.github/workflows/deploy.yml`, which runs all the tests, the browser tests too, updates the database's tables and deploys. Pull requests run the same tests. The database never loses times to a deploy.

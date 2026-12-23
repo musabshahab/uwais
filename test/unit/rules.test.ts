@@ -1,0 +1,62 @@
+import { describe, expect, test } from "vitest";
+import csv from "../../seed/2027.csv?raw";
+import { clockChange, makeYear } from "../../scripts/timetable-rules.ts";
+import { plan } from "../../src/shared/check.ts";
+import { hijri } from "../../src/shared/hijri.ts";
+import { mergeSheets, readCsv, readSheet } from "../../src/shared/sheet.ts";
+import { addDays, isFriday, toDate, toMs, type DayRow, type Field } from "../../src/shared/times.ts";
+
+const seed = plan(new Map(), mergeSheets([readSheet({ name: "Seed", rows: readCsv(csv) })]).patches).rows;
+const from = new Map(seed.map((r) => [r.date, r]));
+const isRamadan = (date: string): boolean => hijri(toMs(date)).month === "Ramadan";
+
+test("the rules give the mosque’s own 2027 back", () => {
+  expect(makeYear(2027, from)).toEqual(seed);
+});
+
+test("the clocks change on the last Sundays of March and October", () => {
+  expect([2027, 2028, 2030].flatMap((year) => [clockChange(year, "03"), clockChange(year, "10")].map(toDate)))
+    .toEqual(["2027-03-28", "2027-10-31", "2028-03-26", "2028-10-29", "2030-03-31", "2030-10-27"]);
+});
+
+// 2028 has a 29 February, Ramadan comes twice in 2030, and every weekday is a 1 January at least once.
+describe.each(Array.from({ length: 13 }, (_, n) => 2027 + n))("%i", (year) => {
+  const rows = makeYear(year, from), spring = toDate(clockChange(year, "03")), autumn = toDate(clockChange(year, "10"));
+  const by = new Map(rows.map((r) => [r.date, r])), plain = rows.filter((r) => !isRamadan(r.date));
+  const failing = (days: DayRow[], ok: (r: DayRow) => boolean): string[] => days.filter((r) => !ok(r)).map((r) => r.date);
+  /** The days on which a time is not what it was the day before. */
+  const moves = (f: Field): string[] => rows.slice(1).filter((r) => by.get(addDays(r.date, -1))![f] !== r[f]).map((r) => r.date);
+
+  test("has every day once, with an hour more between the clock changes", () => {
+    expect(rows.map((r) => r.date)).toEqual(Array.from({ length: new Date(Date.UTC(year, 1, 29)).getUTCDate() === 29 ? 366 : 365 }, (_, n) => addDays(`${year}-01-01`, n)));
+    for (const day of [spring, autumn]) {
+      const jump = by.get(day)!.sunrise - by.get(addDays(day, -1))!.sunrise;
+      expect(Math.abs(jump - (day === spring ? 60 : -60)), day).toBeLessThan(5);
+    }
+  });
+
+  test("changes times only on Fridays, when the clocks change and around Ramadan", () => {
+    const allowed = (date: string): boolean => isFriday(toMs(date)) || date === spring || date === autumn;
+    expect([...moves("asr_jamaat"), ...moves("isha_jamaat")].filter((d) => !allowed(d))).toEqual([]);
+    expect(moves("dhuhr_jamaat")).toEqual([spring, autumn]);
+    expect(moves("fajr_jamaat").filter((d) => !allowed(d) && !isRamadan(d) && !isRamadan(addDays(d, -1)))).toEqual([]);
+  });
+
+  test("keeps the rules every day", () => {
+    expect(failing(plain, (r) => r.maghrib_jamaat === r.maghrib + 5)).toEqual([]);
+    expect(failing(rows.filter((r) => isRamadan(r.date)), (r) => r.fajr_jamaat === r.fajr + 20 && r.maghrib_jamaat === r.maghrib + 10)).toEqual([]);
+    expect(failing(plain, (r) => r.fajr_jamaat! >= 180 && r.fajr_jamaat! <= 420 && r.fajr_jamaat! % 15 === 0 && r.sunrise - r.fajr_jamaat! >= 45)).toEqual([]);
+    expect(failing(rows, (r) => r.isha_jamaat! >= 1185 && r.isha_jamaat! >= r.isha + 5 && r.isha_jamaat! % 15 === 0)).toEqual([]);
+    // Never 5:00, and nothing between 3:00 and 4:00.
+    expect(failing(rows, (r) => r.asr_jamaat! >= 870 && r.asr_jamaat! <= 1140 && r.asr_jamaat !== 1020 && !(r.asr_jamaat! > 900 && r.asr_jamaat! < 960))).toEqual([]);
+    expect(failing(rows.filter((r) => r.asr_jamaat === 960), (r) => r.maghrib > 1020)).toEqual([]);
+    expect(failing(rows, (r) => r.jumuah === (isFriday(toMs(r.date)) ? r.dhuhr_jamaat : null))).toEqual([]);
+  });
+
+  test("reaches every limit", () => {
+    const span = (f: Field, days = rows): number[] => [Math.min(...days.map((r) => r[f]!)), Math.max(...days.map((r) => r[f]!))];
+    expect(span("fajr_jamaat", plain)).toEqual([180, 420]);
+    expect(span("asr_jamaat")).toEqual([870, 1140]);
+    expect(span("isha_jamaat")).toEqual([1185, 1380]);
+  });
+});
