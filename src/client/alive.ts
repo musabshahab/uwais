@@ -19,6 +19,8 @@ interface Air {
   floor: number;
   /** The tip of the minaret. */
   tower: { x: number; y: number };
+  /** Pixels of the canvas to one CSS pixel. */
+  ratio: number;
 }
 
 interface Light {
@@ -314,6 +316,10 @@ class Starlings implements Passer {
   private u: Float32Array;
   private v: Float32Array;
   private q: Float32Array;
+  /** Which way each has been turning lately, which is the way it leans. */
+  private bx: Float32Array;
+  private by: Float32Array;
+  private bz: Float32Array;
   private t = 0;
   private from: number;
   private stay = within(38, 52);
@@ -321,15 +327,16 @@ class Starlings implements Passer {
   private pace: number;
   private near: number;
   private phase = within(0, 6);
+  private pictures: Pictures | null = null;
 
   constructor(air: Air) {
-    const small = air.w < 700, n = (this.n = small ? 210 : 520);
-    [this.x, this.y, this.z, this.u, this.v, this.q] = [0, 0, 0, 0, 0, 0].map(() => new Float32Array(n)) as [Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array];
+    const small = air.w < 700, n = (this.n = small ? 380 : 600), list = (): Float32Array => new Float32Array(n);
+    [this.x, this.y, this.z, this.u, this.v, this.q, this.bx, this.by, this.bz] = [list(), list(), list(), list(), list(), list(), list(), list(), list()];
     this.after = new Int32Array(n);
     this.from = Math.random() < 0.5 ? -1 : 1;
     this.roost = air.w * (this.from < 0 ? within(0.7, 0.86) : within(0.14, 0.3));
     this.pace = small ? 58 : 108;
-    this.near = small ? 13 : 22;
+    this.near = small ? 11 : 19;
     const y = this.aim(air, 0)[1], x = this.from < 0 ? -20 : air.w + 20;
     for (let i = 0; i < n; i++) {
       const a = within(0, 6.283), r = Math.sqrt(Math.random()) * (small ? 40 : 90);
@@ -348,14 +355,15 @@ class Starlings implements Passer {
     return [x, top + (bottom - top) * (0.5 + 0.22 * Math.sin(t * 0.31 + this.phase))];
   }
 
+  /** The sky it has there. Over the roofs it would look like something on them, so it stays above the minaret if it can. */
   private room(air: Air, x: number, reach: number): [number, number] {
-    const [top, bottom] = open(air, x, reach);
-    return [Math.max(top, air.h * 0.4), bottom];
+    const [free, bottom] = open(air, x, reach), top = Math.max(free, air.h * 0.4);
+    return [top, Math.min(bottom, Math.max(air.tower.y, top + 100))];
   }
 
   step(c: CanvasRenderingContext2D, dt: number, air: Air, light: Light): boolean {
     this.t += dt;
-    const { n, x, y, z, u, v, q, near, pace, t } = this, small = air.w < 700;
+    const { n, x, y, z, u, v, q, bx, by, bz, near, pace, t } = this, small = air.w < 700;
     const home = t > this.stay, [ax, ay] = home ? [this.roost, air.h + 30] : this.aim(air, t), high = this.room(air, ax, small ? 50 : 110);
     // The mass pulls itself long and thin, and round again. It fills the height there is.
     const tall = clamp((high[1] - high[0]) * 0.42, 22, 74) * (1 + 0.3 * Math.sin(t * 0.47 + this.phase)), long = Math.min(tall * (2.5 + 0.9 * Math.sin(t * 0.36)), air.w * 0.24);
@@ -399,7 +407,7 @@ class Starlings implements Passer {
       fx += 40 * Math.sin(yi * 0.034 + t * 0.9 + zi * 0.02);
       fy += 30 * Math.sin(xi * 0.02 - t * 0.7 + zi * 0.03);
       fz += 44 * Math.cos(xi * 0.016 + t * 0.6);
-      const top = Math.max(lid(air, xi), air.h * 0.36), bottom = air.floor - 8;
+      const top = Math.max(lid(air, xi), air.h * 0.36), bottom = high[1];
       fy += 700 * clamp((top + 22 - yi) / 22, 0, 1.6);
       if (!home && t > 3) fx += 500 * clamp((30 - xi) / 30, 0, 1.6) - 500 * clamp((xi - air.w + 30) / 30, 0, 1.6);
       if (!home) fy -= 700 * clamp((yi - bottom + 18) / 22, 0, 1.6);
@@ -408,26 +416,84 @@ class Starlings implements Passer {
       nu *= ease; nv *= ease; nq *= ease;
       u[i] = nu; v[i] = nv; q[i] = nq;
       x[i] = xi + nu * dt; y[i] = yi + nv * dt; z[i] = zi + nq * dt;
+      const lately = Math.min(1, dt * 4);
+      bx[i]! += (fx - bx[i]!) * lately; by[i]! += (fy - by[i]!) * lately; bz[i]! += (fz - bz[i]!) * lately;
       if (y[i]! < air.h) left++;
     }
-    // Nearer birds are darker and larger.
-    c.lineCap = "round";
-    const deep = small ? 30 : 60, scale = small ? 0.8 : 0.95;
-    for (let layer = 0; layer < 3; layer++) {
-      c.strokeStyle = tint(light.bird, [0.58, 0.78, 0.94][layer]!);
-      c.lineWidth = [1.1, 1.5, 1.9][layer]! * scale;
-      const span = [0.009, 0.0115, 0.014][layer]! * (small ? 1.35 : 1);
-      c.beginPath();
-      for (let i = 0; i < n; i++) {
-        if (clamp(Math.floor(((z[i]! + deep) / (2 * deep)) * 3), 0, 2) !== layer) continue;
-        // The wings make a bird look wider and narrower as it beats them.
-        const beat = 0.7 + 0.5 * Math.abs(Math.sin(t * 17 + i * 1.7)), ex = u[i]! * span * beat, ey = v[i]! * span * beat;
-        c.moveTo(x[i]! - ex, y[i]! - ey);
-        c.lineTo(x[i]! + ex + 0.01, y[i]! + ey);
-      }
-      c.stroke();
-    }
+    this.draw(c, air, light);
     return left > 0 && t < this.stay + 25;
+  }
+
+  private draw(c: CanvasRenderingContext2D, { w, ratio }: Air, light: Light): void {
+    const { n, x, y, z, u, v, q, bx, by, bz, t } = this, deep = w < 700 ? 24 : 48, size = w < 700 ? 2.5 : clamp(w / 380, 2.9, 4.2);
+    const pictures = (this.pictures ??= new Pictures(light.bird, size * 1.3 * ratio));
+    let middle = 0;
+    for (let i = 0; i < n; i++) middle += z[i]! / n;
+    // The farther ones first, paler and smaller.
+    for (let layer = 0; layer < 3; layer++) {
+      c.globalAlpha = [0.6, 0.78, 0.95][layer]!;
+      for (let i = 0; i < n; i++) {
+        const near = clamp((z[i]! - middle) / deep, -1, 1);
+        if (Math.min(2, Math.floor((near + 1) * 1.5)) !== layer) continue;
+        // It leans into its turns, so a flock that turns together goes dark and pale in waves.
+        const ux = bx[i]!, uy = by[i]! - this.pace * 1.8, uz = bz[i]!;
+        // A few beats, then a short glide.
+        const beat = 0.1 + 0.85 * smooth(-0.6, -0.2, Math.sin(t * 1.7 + i * 2.4)) * Math.sin(t * 31 + i * 1.7);
+        // Someone on the ground looks up at them.
+        const { up, out } = LOOK;
+        pictures.put(c, x[i]! * ratio, y[i]! * ratio, (1 + 0.3 * near) / 1.3, u[i]!, v[i]! * out - q[i]! * up, q[i]! * out + v[i]! * up, ux, uy * out - uz * up, uz * out + uy * up, beat);
+      }
+    }
+    c.globalAlpha = 1;
+    c.setTransform(ratio, 0, 0, ratio, 0, 0);
+  }
+}
+
+/** How far up someone looks to see the starlings. */
+const LOOK = { up: Math.sin(0.45), out: Math.cos(0.45) };
+const PITCHES = 7, ROLLS = 16, BEATS = 5, ACROSS = 35;
+
+/**
+ * One starling from every side and at every beat, drawn once. Hundreds of small shapes are slow to fill again for
+ * every frame on a phone, and putting down ready pictures is quick.
+ */
+class Pictures {
+  private sheet = document.createElement("canvas");
+  private cell: number;
+
+  /** `size` is from the body to the tip of a wing, in pixels of the canvas. */
+  constructor(colour: Rgb, size: number) {
+    const cell = (this.cell = Math.ceil(size * 2 + 4)), c = this.sheet.getContext("2d")!;
+    this.sheet.width = cell * ACROSS;
+    this.sheet.height = (cell * PITCHES * ROLLS * BEATS) / ACROSS;
+    c.fillStyle = tint(colour, 1);
+    for (let k = 0; k < PITCHES * ROLLS * BEATS; k++) {
+      const pitch = ((Math.floor(k / (ROLLS * BEATS)) + 0.5) / PITCHES - 0.5) * Math.PI, roll = ((Math.floor(k / BEATS) % ROLLS) / ROLLS) * 2 * Math.PI, beat = ((k % BEATS) / (BEATS - 1)) * 1.9 - 0.85;
+      // It flies to the right, more or less towards the viewer. The wings go to its sides, and up and down.
+      const ahead = [Math.cos(pitch), 0], over = [-Math.sin(pitch) * Math.cos(roll), Math.sin(roll)], side = [Math.sin(pitch) * Math.sin(roll), Math.cos(roll)];
+      const x0 = ((k % ACROSS) + 0.5) * cell, y0 = (Math.floor(k / ACROSS) + 0.5) * cell;
+      const shape = (...at: [f: number, s: number, o: number][]): void => {
+        c.beginPath();
+        for (const [f, s, o] of at) c.lineTo(x0 + size * (ahead[0]! * f + side[0]! * s + over[0]! * o), y0 + size * (side[1]! * s + over[1]! * o));
+        c.fill();
+      };
+      const rise = Math.sin(beat), reach = Math.cos(beat);
+      for (const d of [1, -1]) shape([0.3, 0.06 * d, 0], [0.24, 0.46 * d * reach, 0.5 * rise], [-0.34, d * reach, rise], [-0.2, 0.06 * d, 0]);
+      // The body is as thick from every side.
+      c.beginPath();
+      c.ellipse(x0, y0, Math.max(0.62 * ahead[0]!, 0.15) * size, 0.15 * size, 0, 0, 7);
+      c.fill();
+    }
+  }
+
+  /** Puts down the bird that flies along `f` with its back to `u`. Both are as someone looking at it sees them, with z towards them. */
+  put(c: CanvasRenderingContext2D, x: number, y: number, scale: number, fx: number, fy: number, fz: number, ux: number, uy: number, uz: number, beat: number): void {
+    const flat = Math.hypot(fx, fy) || 1, cos = fx / flat, sin = fy / flat, pitch = Math.atan2(fz, flat), lift = Math.sin(pitch);
+    const roll = Math.atan2(uy * cos - ux * sin, uz * Math.cos(pitch) - (ux * cos + uy * sin) * lift);
+    const a = Math.min(PITCHES - 1, Math.floor((pitch / Math.PI + 0.5) * PITCHES)), b = Math.round((roll / (2 * Math.PI) + 1) * ROLLS) % ROLLS, d = clamp(Math.round(((beat + 0.85) / 1.9) * (BEATS - 1)), 0, BEATS - 1);
+    const k = (a * ROLLS + b) * BEATS + d, { cell } = this;
+    c.setTransform(cos * scale, sin * scale, -sin * scale, cos * scale, x, y);
+    c.drawImage(this.sheet, (k % ACROSS) * cell, Math.floor(k / ACROSS) * cell, cell, cell, -cell / 2, -cell / 2, cell, cell);
   }
 }
 
@@ -562,10 +628,12 @@ export class Alive {
 
   /** Takes the sky as it was just drawn. `town` is how high the town stands. */
   see(w: number, h: number, town: number, p: Palette, month: number): void {
-    const scale = Math.max(w / 2200, town / 160), night = Number(p.css["--night"]), { height, evening } = p;
+    const scale = Math.max(w / 2200, town / 160), night = Number(p.css["--night"]), ratio = Math.min(3, devicePixelRatio || 1), { height, evening } = p;
     // Day turns to night in one step only when someone goes to another day.
     if (this.light && Math.abs(night - this.light.night) > 0.3) this.again();
-    this.air = { w, h, words: [], floor: h - town * 0.42, tower: { x: w / 2 + 116 * scale, y: h - 154 * scale } };
+    // Zooming in a browser changes this, but not the size of the canvas.
+    const zoomed = this.air?.ratio !== ratio;
+    this.air = { w, h, words: [], floor: h - town * 0.42, tower: { x: w / 2 + 116 * scale, y: h - 154 * scale }, ratio };
     this.light = {
       night,
       bird: mix(p.near, [12, 18, 44], 0.45),
@@ -579,13 +647,13 @@ export class Alive {
     this.twinkles.hidden = !this.moving || night <= 0;
     this.read();
 
-    const ratio = Math.min(2, devicePixelRatio || 1), wide = Math.round(w * ratio), high = Math.round(h * ratio);
-    if (this.canvas.width === wide && this.canvas.height === high) return;
+    const wide = Math.round(w * ratio), high = Math.round(h * ratio);
+    if (this.canvas.width === wide && this.canvas.height === high && !zoomed) return;
     // Another day's words can make the sky a little higher or lower. What passes only has to go when a phone is turned, or so.
-    if (this.canvas.width !== wide || Math.abs(this.canvas.height / high - 1) > 0.25) this.again();
+    if (zoomed || this.canvas.width !== wide || Math.abs(this.canvas.height / high - 1) > 0.25) this.again();
     this.canvas.width = wide;
     this.canvas.height = high;
-    this.c.setTransform(wide / w, 0, 0, high / h, 0, 0);
+    this.c.setTransform(ratio, 0, 0, ratio, 0, 0);
     this.twinkle(this.air);
     this.read();
   }
