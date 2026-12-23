@@ -1,0 +1,107 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+import december from "../../seed/2026-12.csv?raw";
+import year from "../../seed/2027.csv?raw";
+import { paper } from "../../src/client/paper.ts";
+import { plan } from "../../src/shared/check.ts";
+import { COLUMNS, Timetable } from "../../src/shared/day.ts";
+import { isNew } from "../../src/shared/month.ts";
+import { mergeSheets, readCsv, readSheet } from "../../src/shared/sheet.ts";
+import { DEFAULT_SITE, type Site } from "../../src/shared/site.ts";
+import { DAY_MS, formatDay, isFriday, pack, time12, toDate, toMs, type DayRow } from "../../src/shared/times.ts";
+
+const rows = plan(new Map(), mergeSheets([december, year].map((csv) => readSheet({ name: "Seed", rows: readCsv(csv) }))).patches).rows;
+const timetable = (days: DayRow[]): Timetable => new Timetable({ days: days.map(pack) });
+const table = timetable(rows);
+const MONTHS = ["2026-12", ...Array.from({ length: 12 }, (_, m) => `2027-${String(m + 1).padStart(2, "0")}`)];
+
+const sheet = (month: string, on = table, site: Partial<Site> = {}): string => paper(on, toMs(month + "-01"), { ...DEFAULT_SITE, ...site }, "uwaisfoundation.com");
+const plain = (html: string): string => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+const part = (html: string, from: string, to: string): string => plain(html.split(from)[1]!.split(to)[0]!);
+const notes = (html: string): string => part(html, '<div class="p-foot">', "</div>");
+const picture = (html: string): string => part(html, "</defs>", "</svg>");
+const bodyRows = (html: string): string[] => html.split("<tbody>")[1]!.split("</tbody>")[0]!.split("</tr>").filter(Boolean);
+/** The heights of the sheet's parts, in millimetres. */
+const height = (html: string, name: string): number => Number(html.match(new RegExp(`${name}:([\\d.]+)mm`))![1]);
+
+describe("the sheet of a month", () => {
+  test("has every time of every day, and marks the new ones", () => {
+    let days = 0;
+    for (const month of MONTHS) {
+      const written = bodyRows(sheet(month)).filter((row) => !row.includes('class="p-clocks"'));
+      const expected = [];
+      for (let ms = toMs(month + "-01"); toDate(ms).startsWith(month); ms += DAY_MS) if (table.day(ms).known) expected.push(table.day(ms));
+      expect(written, month).toHaveLength(expected.length);
+      expected.forEach((day, n) => {
+        const cells = written[n]!.split("</td>").map(plain), times = [...cells.slice(2).join(" ").matchAll(/\d+:\d\d/g)].map(([t]) => t);
+        expect(cells[0], month).toBe(`${formatDay(day.ms, { weekday: "short" })} ${new Date(day.ms).getUTCDate()}`);
+        expect(times, toDate(day.ms)).toEqual(COLUMNS.flatMap((i) => [day.begins[i], ...(i === 1 ? [] : [day.jamaat[i]])]).map((m) => time12(m!)));
+        const fresh = [...written[n]!.matchAll(/class="p-j p-new".*?<span[^>]*>([\d:]+)/g)].map((m) => m[1]);
+        expect(fresh, toDate(day.ms)).toEqual(COLUMNS.filter((i) => isNew(table, day, i)).map((i) => time12(day.jamaat[i]!)));
+        expect(written[n]!.includes("Jumu’ah"), toDate(day.ms)).toBe(isFriday(day.ms));
+        days++;
+      });
+    }
+    expect(days).toBe(375);
+  });
+
+  test("says what it is about, in words that are true", () => {
+    const january = sheet("2027-01");
+    expect(part(january, '<p class="p-month">', "</p>")).toBe("January 2027");
+    expect(part(january, '<p class="p-hijri">', "</p>")).toBe("Rajab and Shaban 1448");
+    expect(notes(january)).toBe("2:45 A new Jama’ah time starts on this day Jumu’ah is at 12:45 every Friday Maghrib Jama’ah is 5 minutes after Maghrib begins uwaisfoundation.com");
+    expect(picture(january)).toContain("The days grow by 1 hour 24 minutes this month");
+    expect(picture(sheet("2027-06"))).toContain("The longest day is 17 hours 27 minutes");
+    expect(picture(sheet("2027-12"))).toContain("The shortest day is 7 hours 15 minutes");
+    // Of December 2026 there are only ten days, without a new time.
+    expect(picture(sheet("2026-12"))).toContain("The days grow by 6 minutes from 22 to 31 December");
+    expect(notes(sheet("2026-12"))).toBe("Jumu’ah is at 12:45 on Friday Maghrib Jama’ah is 5 minutes after Maghrib begins uwaisfoundation.com");
+  });
+
+  test("tells when the clocks change", () => {
+    const at = (month: string): number => bodyRows(sheet(month)).findIndex((row) => row.includes("The clocks go"));
+    expect(MONTHS.filter((month) => at(month) >= 0)).toEqual(["2027-03", "2027-10"]);
+    // Between the 27th and the 28th, and between the 30th and the 31st.
+    expect([at("2027-03"), at("2027-10")]).toEqual([27, 30]);
+    expect(sheet("2027-03")).toContain("The clocks go forward 1 hour overnight");
+    expect(sheet("2027-10")).toContain("The clocks go back 1 hour overnight");
+    expect(picture(sheet("2027-03"))).toContain("from the 28th");
+    expect(picture(sheet("2027-10"))).toContain("on the 31st");
+  });
+
+  test("leaves out what isn’t known, and says so", () => {
+    const some = notes(sheet("2027-01", timetable(rows.map((r) => (r.date === "2027-01-20" ? { ...r, isha_jamaat: null } : r)))));
+    expect(some).toContain("Some Jama’ah times haven’t been added yet");
+    const none = sheet("2027-01", timetable(rows.map((r) => ({ ...r, fajr_jamaat: null, dhuhr_jamaat: null, asr_jamaat: null, maghrib_jamaat: null, isha_jamaat: null, jumuah: null }))));
+    expect(notes(none)).toBe("The Jama’ah times haven’t been added yet uwaisfoundation.com");
+    expect(none).not.toMatch(/null|NaN|undefined|Infinity/);
+    expect(sheet("2028-06")).toBe("");
+    expect(sheet("2027-01", timetable([]))).toBe("");
+  });
+
+  test("names a Jumu’ah time only when every Friday has the same", () => {
+    const moved = rows.map((r) => (isFriday(toMs(r.date)) ? { ...r, jumuah: r.date < "2027-01-15" ? 780 : 795 } : r));
+    expect(notes(sheet("2027-01", timetable(moved)))).not.toContain("Jumu’ah is at");
+    expect(notes(sheet("2027-02", timetable(moved)))).toContain("Jumu’ah is at 1:15 every Friday");
+  });
+
+  test("gives the rows the same room with an address on it, and a short month a larger picture", () => {
+    const contact = { address: "12 Example Road, Example Town, Leicester LE5 0AA", phone: "0116 496 0000", email: "office@example.org" };
+    for (const month of MONTHS) {
+      for (const html of [sheet(month), sheet(month, table, contact)]) {
+        expect(height(html, "--row"), month).toBeGreaterThan(5.3);
+        expect(height(html, "height"), month).toBeGreaterThanOrEqual(62);
+        expect(html).not.toMatch(/null|NaN|undefined|Infinity/);
+      }
+    }
+    expect(notes(sheet("2027-01", table, contact))).toContain("12 Example Road, Example Town, Leicester LE5 0AA 0116 496 0000 office@example.org uwaisfoundation.com");
+    expect(height(sheet("2026-12"), "height")).toBeGreaterThan(100);
+    expect(sheet("2027-01", table, { name: "A & B <i>", address: "<b>" })).toContain("A &amp; B &lt;i&gt;");
+  });
+
+  test("has the paper’s size to itself, because the build puts site.css after its styles", () => {
+    const site = readFileSync("src/client/styles/site.css", "utf8");
+    expect(site).toContain("@media print");
+    expect(site).not.toMatch(/@page[^;]*\{/);
+  });
+});

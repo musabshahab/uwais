@@ -22,7 +22,7 @@ export function pickMonth(table: Timetable, asked: string | null, today: number)
 /** The page is light while the sun is up and dark while it is down, like the land on the home page. */
 export const monthLook = (day: Day, m: Minutes): "day" | "night" => (m >= day.at[1]! && m < day.at[4]! ? "day" : "night");
 
-function daysIn(table: Timetable, month: number): Day[] {
+export function daysIn(table: Timetable, month: number): Day[] {
   const out = [];
   for (let ms = month; ms < addMonths(month, 1); ms += DAY_MS) {
     const day = table.day(ms);
@@ -86,7 +86,7 @@ const newsLine = ({ ms, times }: News, date: Intl.DateTimeFormatOptions): string
 
 /** More days than this fold into one line on a phone, so that the month itself comes first. */
 const FOLD = 3;
-/** More dates and times than this fold on every screen. Paper leaves them to the table, or the month would not fit on one sheet. */
+/** More dates and times than this fold on every screen. */
 const MANY = 20;
 
 function newsHtml(table: Timetable, days: Day[]): string {
@@ -95,8 +95,7 @@ function newsHtml(table: Timetable, days: Day[]): string {
     const lines = news.map((n) => `<span>${newsLine(n, {})}</span>`).join(""), many = news.reduce((sum, n) => sum + 1 + n.times.length, 0) > MANY;
     const list = `<p class="mnew${news.length > FOLD ? " wide" : ""}"><b>New Jama’ah times</b>${lines}</p>`;
     const folded = `<details class="mnew${many ? " many" : ""}"><summary><b>New Jama’ah times</b> on ${news.length} days<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></summary>${lines}</details>`;
-    if (many) return `${folded}<p class="mnew paper"><span><b>New Jama’ah times</b> on ${news.length} days, marked in the table.</span></p>`;
-    return list + (news.length > FOLD ? folded : "");
+    return (many ? "" : list) + (many || news.length > FOLD ? folded : "");
   }
   // Times can be added before their Jama’ah times are, and those days say nothing about changes.
   const without = days.filter((day) => COLUMNS.some((i) => i !== SUNRISE && day.jamaat[i] == null)).length;
@@ -135,7 +134,7 @@ function row(table: Timetable, day: Day, today: number, shift: number, first: bo
 }
 
 /** What the month's Maghrib has in common. Only said when it is true of every day shown. */
-function maghribNote(days: Day[]): string {
+export function maghribNote(days: Day[]): string {
   const waits = new Set(days.map((d) => (d.jamaat[MAGHRIB] ?? NaN) - d.begins[MAGHRIB]!)), [wait] = waits;
   return waits.size === 1 && wait! > 0 ? `Maghrib Jama’ah is ${wait} minutes after Maghrib begins. ` : "";
 }
@@ -147,5 +146,5 @@ export function monthBody(table: Timetable, month: number, today: number, shift:
   const next = (day: Day | undefined, to: Day | undefined): boolean => !!day && !!to && to.ms - day.ms === DAY_MS;
   return `${newsHtml(table, days)}<p class="mkey"><span>Top: prayer begins</span><b>Bottom: Jama’ah</b></p>
 <table class="mt" id="mt">${HEAD}<tbody>${days.map((day, n) => row(table, day, today, shift, !next(days[n - 1], day), !next(day, days[n + 1]))).join("\n")}</tbody></table>
-<p class="mnote">${maghribNote(days)}<span class="screen">Choose a date to open that day.</span></p>`;
+<p class="mnote">${maghribNote(days)}Choose a date to open that day.</p>`;
 }

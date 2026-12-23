@@ -129,7 +129,7 @@ footer b { color: var(--ink); font-size: 20px; }
 .nw { white-space: nowrap; margin-right: 8px; }
 .pill { font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums lining-nums; background: var(--gold); color: #101a3a; border-radius: 9px; padding: 1px 8px; margin-left: 4px; }
 /* A long list folds on a phone, and a very long one everywhere. */
-details.mnew, .paper, .mkey { display: none; }
+details.mnew, .mkey { display: none; }
 details.many { display: block; }
 details.mnew > span { display: inline-block; margin: 10px 18px 0 0; }
 .mnew summary { display: flex; align-items: center; min-height: 44px; margin: -8px 0; cursor: pointer; list-style: none; }
@@ -328,53 +328,13 @@ details.mnew > span { display: inline-block; margin: 10px 18px 0 0; }
   .times .ja { font-size: 19px; }
 }
 
-/* ---------- a month on one sheet of paper ---------- */
+/* ---------- paper ---------- */
 
+/* The month has a sheet of its own (paper.css), which also says how large the paper is. The build puts that file before
+   this one, so an @page here would win. This is for everything else, and for a month without times. */
 @media print {
-  @page { size: A4 portrait; margin: 8mm 11mm; }
-  [data-look] {
-    --pad: 0px; --land: #fff; --ink: #000; --soft: #333; --rule: #0003; --row: 6.4mm; --tall: 8mm;
-    --lane: #e6edf5; --friday: #eef1f4; --friday-lane: #cfdcea; --now: #fff; --now-lane: #e6edf5; --now-ink: #000; --now-soft: #333;
-    color-scheme: light;
-  }
-  body { background: #fff; color: #000; font-size: 10.5pt; }
-  /* Only here: the dark land of the other pages would be printed too, under black text. */
-  .mbody { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .bar nav, .mnav, .months, .mhead #town, .mkey, details.mnew, .screen, .tw, footer .links { display: none !important; }
-  .mhead { background: none; color: #000; padding: 0; }
-  .bar { padding: 0; color: #000; }
-  .name { min-height: 0; font-size: 13pt; }
-  .mtitle { padding: 0; }
-  .mtitle > div { display: flex; width: 100%; justify-content: space-between; align-items: baseline; }
-  .mtitle h1 { font-size: 27pt; font-weight: 400; }
-  .mtitle p { font-size: 11pt; margin: 0; }
-  .mnew { padding: 2mm 0 .5mm; margin-right: -5mm; }
-  .mnew > b, .mnew > span { margin: .5mm 3mm .5mm 0; }
-  .paper { display: flex; }
-  .pill { padding: .3mm 1.4mm; border-radius: 1.6mm; }
-  .w-d { width: 19mm; }
-  .w-h { width: 23mm; }
-  .w-s { width: 16mm; }
-  .mt thead th { position: static; font-size: 11.5pt; padding: 1mm 0 1.6mm; }
-  .mt thead small { font-size: 8.5pt; }
-  .mt tr { break-inside: avoid; }
-  .mt .c, .mt .d { font-size: 11.5pt; line-height: 1; }
-  .mt tbody .hj { font-size: 9.5pt; }
-  .mt .ja small { font-size: 7.5pt; }
-  .mt .past td, .mt .past th { color: #000; }
-  .mt .new i:not(.vh) { padding: .6mm 1.2mm; border-radius: 1.6mm; }
-  .lane { right: 1mm; }
-  .lane.s { top: .5mm; border-radius: 2.4mm 2.4mm 0 0; }
-  .lane.e { bottom: .5mm; border-radius: 0 0 2.4mm 2.4mm; }
-  .lane.s.e { border-radius: 2.4mm; }
-  /* On paper today is a day like any other. */
-  .mt .now:not(.fr) { --row: 6.4mm; }
-  .mt .now th, .mt .now td, .mt .now td:last-child { border-bottom: 1px solid var(--rule); border-radius: 0; box-shadow: none; }
-  .mt .now.fr th, .mt .now.fr td { background: var(--friday); }
-  .mt .now.fr .lane { background: var(--friday-lane); }
-  .mnote { padding: 3mm 0 0; font-size: 9.5pt; max-width: none; }
-  footer { border: 0; padding: 2mm 0 0; font-size: 9.5pt; color: #000; }
-  footer b { display: none; }
-  .contact a { min-height: 0; }
-  .contact span { padding: 0; }
+  [data-look] { --pad: 0px; --land: #fff; --ink: #000; --soft: #333; --rule: #0003; color-scheme: light; }
+  body { background: #fff; color: #000; }
+  .bar nav, .mnav, .months, .mhead #town, footer .links { display: none; }
+  .bar, .mhead { background: none; color: #000; }
 }
