@@ -27,7 +27,7 @@ One Cloudflare Worker (`src/worker`, Hono) serves everything. It writes the time
 
 - **Times** are minutes after midnight on the UK clock. Pages and TVs show UK time whatever their own clock or time zone says.
 - **The sky** is drawn from the sun's height, worked out in `src/shared/sun.ts` and fitted to each day's own sunrise and Maghrib. It is only a picture: no time shown to anyone is calculated. The sun is on its path (`src/shared/path.ts`) from before Fajr until an hour after Isha Jama’ah, and gone for the rest of the night.
-- **The month** (`src/shared/month.ts`) has a pale lane for each prayer’s Jama’ah times. A lane breaks where the time changes, and the first new time is gold. Maghrib moves every day, so it is never marked as new. The page is light from sunrise to Maghrib and dark at night, and always light on paper.
+- **The month** (`src/shared/month.ts`) has a pale lane for each prayer’s Jama’ah times. A lane breaks where the time changes, and the first new time is gold. Each prayer is compared with the last time it was held, so Jumu’ah with the last Jumu’ah. Maghrib moves every day, so it is never marked as new. The page is light from sunrise to Maghrib and dark at night, and always light on paper.
 - **Spreadsheets** are read in the browser by `src/shared/sheet.ts`, which copes with most layouts, and checked by `src/shared/check.ts` both there and on the server.
 - **The logo** is `public/logo.svg`. After changing it, run `node scripts/make-icons.ts` to draw the app icons and the link preview again.
 - **The TV page** has to run on browsers as old as Chromium 68, so `tv.ts`, `tv.css` and the code they share avoid newer features.

@@ -52,19 +52,23 @@ export function monthLinks(table: Timetable, month: number): string {
 
 const SUNRISE = 1, DHUHR = 2, MAGHRIB = 4;
 
+/** How far back to look for the last time of the same prayer: over a Friday that has none, but not over a season. */
+const LOOK_BACK = 14;
+
 /**
- * Whether a Jama’ah time starts on this day. Maghrib moves daily with the sun, so it is never new.
- * Jumu’ah can have its own time every Friday, so a time is only new when it is neither what the day before had,
- * nor what the last day with the same prayer had.
+ * Whether a Jama’ah time starts on this day: whether the same prayer had another time when it was last held. So
+ * Jumu’ah is compared with the last Jumu’ah and Dhuhr with the last Dhuhr, which may have different times.
+ * Maghrib moves daily with the sun, so it is never new.
  */
 export function isNew(table: Timetable, day: Day, i: number): boolean {
-  const time = day.jamaat[i], before = table.day(day.ms - DAY_MS).jamaat[i];
-  if (i === MAGHRIB || time == null || before == null || before === time) return false;
-  for (let n = 1; n <= 7; n++) {
+  const time = day.jamaat[i];
+  if (i === MAGHRIB || time == null) return false;
+  for (let n = 1; n <= LOOK_BACK; n++) {
     const last = table.day(day.ms - n * DAY_MS);
-    if (last.known && last.names[i] === day.names[i]) return last.jamaat[i] !== time;
+    if (last.names[i] === day.names[i] && last.jamaat[i] != null) return last.jamaat[i] !== time;
   }
-  return true;
+  // Nothing to compare with, as at the start of the timetable.
+  return false;
 }
 
 interface News {
@@ -73,10 +77,7 @@ interface News {
 }
 
 function newsOf(table: Timetable, day: Day): News | null {
-  const times = COLUMNS.filter((i) => isNew(table, day, i)).map((i) => {
-    const time = day.jamaat[i]!, both = day.names[i] === "Jumu’ah" && day.plain[i] === time;
-    return { name: both ? "Dhuhr and Jumu’ah" : day.names[i]!, time };
-  });
+  const times = COLUMNS.filter((i) => isNew(table, day, i)).map((i) => ({ name: day.names[i]!, time: day.jamaat[i]! }));
   return times.length ? { ms: day.ms, times } : null;
 }
 
@@ -85,18 +86,28 @@ const newsLine = ({ ms, times }: News, date: Intl.DateTimeFormatOptions): string
 
 /** More days than this fold into one line on a phone, so that the month itself comes first. */
 const FOLD = 3;
+/** More dates and times than this fold on every screen. Paper leaves them to the table, or the month would not fit on one sheet. */
+const MANY = 20;
 
 function newsHtml(table: Timetable, days: Day[]): string {
   const news = days.map((day) => newsOf(table, day)).filter((n) => n != null);
   if (news.length) {
-    const lines = news.map((n) => `<span>${newsLine(n, {})}</span>`).join(""), long = news.length > FOLD;
-    return `<p class="mnew${long ? " wide" : ""}"><b>New Jama’ah times</b>${lines}</p>` +
-      (long ? `<details class="mnew"><summary><b>New Jama’ah times</b> on ${news.length} days<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></summary>${lines}</details>` : "");
+    const lines = news.map((n) => `<span>${newsLine(n, {})}</span>`).join(""), many = news.reduce((sum, n) => sum + 1 + n.times.length, 0) > MANY;
+    const list = `<p class="mnew${news.length > FOLD ? " wide" : ""}"><b>New Jama’ah times</b>${lines}</p>`;
+    const folded = `<details class="mnew${many ? " many" : ""}"><summary><b>New Jama’ah times</b> on ${news.length} days<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></summary>${lines}</details>`;
+    if (many) return `${folded}<p class="mnew paper"><span><b>New Jama’ah times</b> on ${news.length} days, marked in the table.</span></p>`;
+    return list + (news.length > FOLD ? folded : "");
   }
+  // Times can be added before their Jama’ah times are, and those days say nothing about changes.
+  const without = days.filter((day) => COLUMNS.some((i) => i !== SUNRISE && day.jamaat[i] == null)).length;
+  const none = without === days.length && days.every((day) => day.jamaat.every((t) => t == null));
+  const said = none ? "<b>The Jama’ah times for this month haven’t been added yet.</b>"
+    : without ? "<b>Some Jama’ah times for this month haven’t been added yet.</b>"
+    : '<b>No Jama’ah changes this month.</b><span class="wide"> Only Maghrib moves, with the sunset.</span>';
   // The next change after this month, so that nobody is caught out by the first Friday of the next one.
   let next: News | null = null;
   for (let ms = days[days.length - 1]!.ms + DAY_MS; !next && ms <= table.last; ms += DAY_MS) next = newsOf(table, table.day(ms));
-  return `<p class="mnew"><span><b>No Jama’ah changes this month.</b><span class="wide"> Only Maghrib moves, with the sunset.</span></span>${next ? `<span>Next change: ${newsLine(next, { month: "short" })}</span>` : ""}</p>`;
+  return `<p class="mnew"><span>${said}</span>${next ? `<span>Next change: ${newsLine(next, { month: "short" })}</span>` : ""}</p>`;
 }
 
 /* ---------- the table ---------- */
@@ -107,12 +118,13 @@ const HEAD = `<colgroup><col class="w-d"><col class="w-h"><col><col class="w-s">
   `<th scope="col">${name}${i === SUNRISE ? "" : "<small><span>Begins</span> <b>Jama’ah</b></small>"}</th>`).join("")}</tr></thead>`;
 
 function row(table: Timetable, day: Day, today: number, shift: number, first: boolean, last: boolean): string {
-  const h = hijri(day.ms, shift), isToday = day.ms === today, jumuah = day.names[DHUHR] === "Jumu’ah", tomorrow = table.day(day.ms + DAY_MS);
+  const h = hijri(day.ms, shift), isToday = day.ms === today, jumuah = day.names[DHUHR] === "Jumu’ah", yesterday = table.day(day.ms - DAY_MS), tomorrow = table.day(day.ms + DAY_MS);
   const cells = COLUMNS.map((i) => {
     const begins = `<span class="be">${i === SUNRISE ? "" : '<i class="vh">begins </i>'}${time12(day.begins[i]!)}</span>`;
     if (i === SUNRISE) return `<td><div class="c one">${begins}</div></td>`;
     const jamaat = day.jamaat[i], fresh = isNew(table, day, i), friday = jumuah && i === DHUHR;
-    const lane = `<i class="lane${first || fresh ? " s" : ""}${last || isNew(table, tomorrow, i) ? " e" : ""}"></i>`;
+    const starts = first || fresh || yesterday.jamaat[i] == null, ends = last || isNew(table, tomorrow, i) || tomorrow.jamaat[i] == null;
+    const lane = jamaat == null ? "" : `<i class="lane${starts ? " s" : ""}${ends ? " e" : ""}"></i>`;
     const time = jamaat == null ? "" : `<span class="ja${fresh ? " new" : ""}">${friday ? "" : '<i class="vh">Jama’ah </i>'}<i>${time12(jamaat)}</i>${friday ? "<small>Jumu’ah</small>" : ""}</span>`;
     return `<td><div class="c">${lane}${begins}${time}</div></td>`;
   }).join("");
