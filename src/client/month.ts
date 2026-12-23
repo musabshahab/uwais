@@ -1,4 +1,4 @@
-import { addMonths, monthBody, monthHead, monthKey, monthLinks, monthLook, monthOf, pickMonth } from "../shared/month.ts";
+import { addMonths, monthBody, monthHead, monthKey, monthLinks, monthLook, monthOf, monthPath, pickMonth } from "../shared/month.ts";
 import { toMs } from "../shared/times.ts";
 import { $, setHtml, setText, stillness } from "./dom.ts";
 import { Live } from "./live.ts";
@@ -21,6 +21,8 @@ function show(): void {
   // Always ready, because the browser’s own menu prints too, not only the button.
   setHtml($("paper"), paper(table, month, live.payload.site, location.host));
   document.title = `${title} timetable, ${live.payload.site.name}`;
+  // The Share button of a phone's browser may send this address, and not the one in its bar.
+  document.querySelector<HTMLLinkElement>("link[rel=canonical]")!.href = location.origin + monthPath(month, today);
   $<HTMLButtonElement>("mprev").disabled = table.empty || month <= monthOf(table.first);
   $<HTMLButtonElement>("mnext").disabled = table.empty || month >= monthOf(table.last);
 
@@ -33,7 +35,7 @@ function show(): void {
 
 function turn(ms: number): void {
   month = pickMonth(live.table, monthKey(ms), today);
-  const to = month === monthOf(today) ? "/timetable" : `/timetable?month=${monthKey(month)}`;
+  const to = monthPath(month, today);
   // Like a link to the open page, the month that is already open is no new step back.
   if (to !== location.pathname + location.search) history.pushState(null, "", to);
   show();

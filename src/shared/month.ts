@@ -19,6 +19,10 @@ export function pickMonth(table: Timetable, asked: string | null, today: number)
   return Math.min(monthOf(table.last), Math.max(monthOf(table.first), want));
 }
 
+/** Where a month is found. This month has the page's plain address, which moves on to the next one by itself. */
+export const monthPath = (month: number, today: number): string =>
+  month === monthOf(today) ? "/timetable" : `/timetable?month=${monthKey(month)}`;
+
 /** The page is light while the sun is up and dark while it is down, like the land on the home page. */
 export const monthLook = (day: Day, m: Minutes): "day" | "night" => (m >= day.at[1]! && m < day.at[4]! ? "day" : "night");
 

@@ -190,6 +190,17 @@ test("every page but the TV has the name at the top, and only Today has the logo
   }
 });
 
+test("the picture of a shared link is there, and WhatsApp takes it", async ({ request }) => {
+  for (const path of ["/", "/timetable", "/tv"]) {
+    const html = await (await request.get(path)).text();
+    const picture = await request.get(/<meta property="og:image" content="(.*?)">/.exec(html)![1]!), file = await picture.body();
+    expect(picture.headers()["content-type"]).toBe("image/png");
+    // Its limit is 600 KB: developers.facebook.com/documentation/business-messaging/whatsapp/link-previews
+    expect(file.length).toBeLessThan(600_000);
+    expect([file.readUInt32BE(16), file.readUInt32BE(20)]).toEqual([1200, 630]);
+  }
+});
+
 test("no two things on a page have the same name", async ({ page }) => {
   for (const path of ["/", "/timetable", "/tv", "/admin"]) {
     await page.goto(path);
@@ -249,6 +260,48 @@ test("the sky stands still for someone who asked for less motion", async ({ page
   }
   await expect(page.locator("#twinkle")).toBeHidden();
 });
+
+/**
+ * The sharpest straight edge from top to bottom in the sky, and the most that any spot changed since the last look, in
+ * levels of brightness from 0 to 255.
+ */
+const lookAtClouds = (page: Page): Promise<{ edge: number; moved: number }> => page.evaluate(() => {
+  const { width: w, height: h } = document.querySelector<HTMLCanvasElement>("#gl")!, copy = Object.assign(document.createElement("canvas"), { width: w, height: h });
+  const pen = copy.getContext("2d")!, kept = window as unknown as { sky?: Float32Array };
+  pen.drawImage(document.querySelector<HTMLCanvasElement>("#gl")!, 0, 0);
+  const { data } = pen.getImageData(0, 0, w, h), sky = Float32Array.from({ length: w * h }, (_, i) => (data[i * 4]! + data[i * 4 + 1]! + data[i * 4 + 2]!) / 3), before = kept.sky;
+  kept.sky = sky;
+  let edge = 0;
+  for (let x = 2; x < w - 3; x++) {
+    for (let top = 0; top + 20 <= h; top += 10) {
+      let step = 0;
+      // From one pixel to the next, less what the slope on either side explains.
+      for (let i = top * w + x; i < (top + 20) * w; i += w) step += sky[i + 1]! - sky[i]! - (sky[i + 3]! - sky[i + 1]! + sky[i]! - sky[i - 2]!) / 4;
+      edge = Math.max(edge, Math.abs(step) / 20);
+    }
+  }
+  return { edge, moved: before ? sky.reduce((most, v, i) => Math.max(most, Math.abs(v - before[i]!)), 0) : 0 };
+});
+
+for (const path of ["/", "/tv"]) {
+  test(`clouds without straight edges drift over ${path}`, async ({ page }) => {
+    // Lets the test read what was painted.
+    await page.addInitScript(() => {
+      const real = HTMLCanvasElement.prototype.getContext as (kind: string, options?: object) => RenderingContext | null;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, options?: object) {
+        return real.call(this, kind, { ...options, preserveDrawingBuffer: true });
+      } as typeof HTMLCanvasElement.prototype.getContext;
+    });
+    await openAt(page, path, "2027-01-14T11:00:00Z");
+    // Without a sky from the graphics chip the page shows a plain gradient, and nothing says so.
+    await expect(page.locator("#gl")).toBeVisible();
+    expect((await lookAtClouds(page)).edge).toBeLessThan(2);
+    for (let second = 0; second < 20; second++) await page.clock.fastForward(1000);
+    const { edge, moved } = await lookAtClouds(page);
+    expect(edge).toBeLessThan(2);
+    expect(moved).toBeGreaterThan(8);
+  });
+}
 
 test("nothing passes through the TV’s sky", async ({ page }) => {
   await openAt(page, "/tv", "2027-01-14T21:30:00Z");
@@ -357,10 +410,14 @@ test("a month can be picked from the row of months", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await openAt(page, "/timetable", "2027-01-15T11:00:00Z");
   const title = page.getByRole("heading", { level: 1 }), months = page.locator("#months");
+  // What a phone's Share button sends has to keep up with the month.
+  const address = page.locator("link[rel=canonical]");
+  await expect(address).toHaveAttribute("href", /\/timetable$/);
   await expect(months.locator("a")).toHaveCount(13);
   await months.getByRole("link", { name: "Oct" }).click();
   await expect(title).toHaveText("October 2027");
   await expect(page).toHaveURL(/month=2027-10$/);
+  await expect(address).toHaveAttribute("href", page.url());
   const picked = months.locator("[aria-current]");
   await expect(picked).toHaveText("Oct");
   await expect(picked).toBeFocused();
@@ -369,6 +426,7 @@ test("a month can be picked from the row of months", async ({ page }) => {
   await picked.click();
   await page.goBack();
   await expect(title).toHaveText("January 2027");
+  await expect(address).toHaveAttribute("href", /\/timetable$/);
   await page.goForward();
   await expect(title).toHaveText("October 2027");
   await page.getByRole("button", { name: "Go to today" }).click();
