@@ -187,7 +187,7 @@ describe("the month", () => {
     expect(plain(monthLinks(long, december, december))).toBe("Nov 2026 Dec Jan 2027 Feb Mar Apr May Jun Jul Aug Sept Oct Nov Dec");
     expect([before, december].map((today) => pickMonth(long, "2027-02", today))).toEqual([toMs("2026-12-01"), toMs("2027-02-01")]);
     // What comes next is known all the same, so nobody is caught out by the first Friday of January.
-    expect(news("2026-12", long)).toContain("Next: ");
+    expect(plain(body("2026-12", long, "2026-11-30"))).toContain("Next: Fri 15 Jan Asr 2:45");
   });
 });
 

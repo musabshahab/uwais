@@ -50,7 +50,7 @@ npm run build                                       # type checks and builds
 
 `npm run load` takes any CSV or Excel timetable, checks it, and shows what it would change with `--dry-run`. With `--remote` it changes the real database, which needs `CLOUDFLARE_API_TOKEN`. Use the admin page for everyday changes.
 
-`npm run make-year -- 2028 2028.csv` makes the timetable of another year, as a file for the admin page. The beginnings are those of the same dates in `seed/2027.csv`, moved to that year’s clock changes. The Jama’ah times follow the mosque’s rules, which are in `scripts/timetable-rules.ts`. A test checks that the rules give `seed/2027.csv` back exactly, so change both together.
+`npm run make-year -- 2028 2028.csv` makes the timetable of another year, as a file for the admin page. The beginnings are those of the same dates in `seed/2027.csv`, moved to that year’s clock changes. The Jama’ah times follow the mosque’s rules, which are in `scripts/timetable-rules.ts`. A test checks that the rules give every year in `seed/` back exactly, so after a change of the rules make all of those files again. A correction by hand doesn’t belong there, but on the admin page.
 
 `npm run year-files -- 2028` makes two spreadsheets of `seed/2028.csv` in `calendar/`: `Prayer timetable 2028.xlsx`, laid out like the mosque’s own file, and `timetable-2028-both.xlsx`, the mosque’s import template for other systems. Git leaves that folder out.
 

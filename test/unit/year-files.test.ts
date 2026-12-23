@@ -1,10 +1,12 @@
 import { expect, test } from "vitest";
 import writeWorkbook from "write-excel-file/node";
+import first from "../../seed/2027.csv?raw";
 import csv from "../../seed/2028.csv?raw";
+import { makeYear } from "../../scripts/timetable-rules.ts";
 import { ownSheets, readYear, templateSheet } from "../../scripts/year-files.ts";
 import { openFile } from "../../src/client/admin/files.ts";
 import { plan } from "../../src/shared/check.ts";
-import { mergeSheets, readSheet } from "../../src/shared/sheet.ts";
+import { mergeSheets, readCsv, readSheet } from "../../src/shared/sheet.ts";
 import type { DayRow } from "../../src/shared/times.ts";
 
 const rows = readYear(csv, "2028"), day = (date: string): number => rows.findIndex((r) => r.date === date) + 1;
@@ -15,8 +17,19 @@ const readBack = async (sheets: Parameters<typeof writeWorkbook>[0]): Promise<Da
   return plan(new Map(), patches).rows;
 };
 
-test("a year has all its days", () => {
-  expect(rows.length).toBe(366);
+// Every year that is there, so a new one is checked as soon as its file is.
+const years = import.meta.glob<string>("../../seed/20??.csv", { query: "?raw", import: "default", eager: true });
+
+test.each(Object.entries(years).map(([path, text]) => [path.slice(-8, -4), text]))("seed/%s.csv is what the rules give", (year, text) => {
+  const { patches, conflicts } = mergeSheets([readSheet({ name: year, rows: readCsv(text) })]);
+  expect(conflicts).toEqual([]);
+  const { rows, problems } = plan(new Map(), patches);
+  expect(problems).toEqual([]);
+  expect(rows).toEqual(makeYear(Number(year), new Map(readYear(first, "2027").map((r) => [r.date, r]))));
+});
+
+test("the files in seed/ are found", () => {
+  expect(Object.keys(years).length).toBeGreaterThanOrEqual(2);
 });
 
 test("the admin page reads the same year from the mosque’s own kind of file", async () => {

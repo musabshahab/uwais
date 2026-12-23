@@ -428,6 +428,41 @@ test("months turn, stop at the ends of the timetable, and work with the back but
   await expect(title).toHaveText("November 2027");
 });
 
+/** Next year's January, with the times of this year's, for the tests about what opens in December. */
+function addNextJanuary(): void {
+  timetable.push(...timetable.filter(([date]) => date.startsWith("2027-01")).map(([date, ...times]): DayTuple => [date.replace("2027", "2028"), ...times]));
+}
+
+test("a month page that stays open lets visitors turn to next year from 1 December", async ({ page }) => {
+  addNextJanuary();
+  await openAt(page, "/timetable?month=2027-12", "2027-11-30T23:58:00Z");
+  const next = page.locator("#mnext"), last = page.locator("#months [data-month]").last();
+  await expect(next).toBeDisabled();
+  await expect(last).toHaveAttribute("data-month", "2027-12");
+  await page.clock.fastForward("05:00");
+  await expect(last).toHaveAttribute("data-month", "2028-01");
+  await next.click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("January 2028");
+  await expect(page.locator(".day-row")).toHaveCount(31);
+});
+
+test("the home page that stays open lets visitors turn to next year from 1 December", async ({ page }) => {
+  addNextJanuary();
+  await openAt(page, "/?date=2027-12-31", "2027-11-30T23:58:00Z");
+  await expect(page.locator("#greg")).toHaveText("Friday 31 December");
+  await expect(page.locator("#after")).toBeDisabled();
+  await page.clock.fastForward("05:00");
+  await page.locator("#after").click();
+  await expect(page.locator("#greg")).toHaveText(/^Saturday 1 January/);
+});
+
+test("a link opens its month, also on a device whose date is wrong", async ({ page }) => {
+  await openAt(page, "/timetable?month=2027-05", "2026-04-20T12:00:00Z", "2027-04-20T12:00:00Z");
+  await page.clock.runFor(1000);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("May 2027");
+  await expect(page.locator(".day-row")).toHaveCount(31);
+});
+
 test("a month can be picked from the row of months", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await openAt(page, "/timetable", "2027-01-15T11:00:00Z");
