@@ -279,6 +279,9 @@ test("on a small phone another day’s times fit on the screen too, and the sun 
   expect(isha.y + isha.height).toBeLessThanOrEqual(667);
   const sun = (await page.locator("#disc").boundingBox())!, back = (await page.getByRole("button", { name: "Back to today" }).boundingBox())!;
   expect(sun.y).toBeGreaterThan(back.y + back.height);
+  // The sun's part of the sky used to lie over it and take the tap.
+  await page.getByRole("button", { name: "Back to today" }).click();
+  expect(await words(page)).toMatch(/^Dhuhr Jama’ah in /);
 });
 
 test("on phones the names of the rows stand inside the mark when that is on Fajr", async ({ page }) => {
