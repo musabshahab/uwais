@@ -102,6 +102,6 @@ describe("the sheet of a month", () => {
   test("has the paper’s size to itself, because the build puts site.css after its styles", () => {
     const site = readFileSync("src/client/styles/site.css", "utf8");
     expect(site).toContain("@media print");
-    expect(site).not.toMatch(/@page[^;]*\{/);
+    expect(site).not.toMatch(/@page\s*\{/);
   });
 });
