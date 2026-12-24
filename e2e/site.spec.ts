@@ -1447,9 +1447,11 @@ test.describe("on a phone", () => {
       await page.setViewportSize({ width, height });
       const fits = async (button: Locator): Promise<void> => {
         await expect(button).toBeInViewport({ ratio: 1 });
-        const [when, title, fajr, box] = await Promise.all([page.locator("#when"), page.locator("#times [role=rowheader]").nth(1), page.locator('.hd[data-i="0"] span'), button].map(async (e) => (await e.boundingBox())!));
+        const [when, fajr, box] = await Promise.all([page.locator("#when"), page.locator('.hd[data-i="0"] span'), button].map(async (e) => (await e.boundingBox())!));
         expect(box!.y, `${width} px, under the countdown`).toBeGreaterThanOrEqual(when!.y + when!.height);
-        expect(box!.x + box!.width, `${width} px, beside the title`).toBeLessThan(title!.x + 1);
+        // The words and not their column, which is as wide as the longest time.
+        const words = await page.locator("#times [role=rowheader]").nth(1).evaluate((e) => { const range = document.createRange(); range.selectNodeContents(e); return range.getBoundingClientRect().left; });
+        expect(words - box!.x - box!.width, `${width} px, beside the title`).toBeGreaterThan(4);
         expect(box!.y + box!.height, `${width} px, over the names`).toBeLessThan(fajr!.y + 1);
       };
       await expect(back).toBeHidden();
