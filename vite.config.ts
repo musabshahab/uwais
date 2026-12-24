@@ -17,7 +17,7 @@ export default defineConfig(({ mode, command }) => ({
         target: ["chrome68", "safari14"],
         // Safari on iPhones still needs prefixes that Safari on a Mac doesn’t.
         cssTarget: ["chrome68", "safari14", "ios14"],
-        rolldownOptions: { input: ["index.html", "timetable.html", "tv.html", "admin.html", "404.html"] },
+        rolldownOptions: { input: ["index.html", "timetable.html", "ramadan.html", "tv.html", "admin.html", "404.html"] },
       },
     },
   },

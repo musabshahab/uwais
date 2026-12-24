@@ -82,6 +82,7 @@ admin.put("/api/site", async (c) => {
       phone: text(b.phone, 40),
       email: text(b.email, 120),
       hijriShift: whole(b.hijriShift, -2, 2, 0),
+      ramadan: day(b.ramadan) ?? "",
       quiet: whole(b.quiet, 0, 60, 2),
     };
     if (site.name) await save(siteStatements(site));

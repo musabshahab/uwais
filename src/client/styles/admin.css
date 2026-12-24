@@ -306,6 +306,7 @@ details ul { columns: 240px; column-gap: 32px; }
 #details section { padding-bottom: 26px; }
 #details section > p { margin: -6px 0 16px; }
 .shift p { margin: 4px 0 8px; }
+.shift + .shift { margin-top: 26px; }
 #field-quiet { width: 96px; display: block; }
 
 footer { padding: 18px var(--pad) calc(24px + env(safe-area-inset-bottom)); border-top: 1px solid var(--rule); display: flex; flex-wrap: wrap; gap: 0 32px; align-items: center; justify-content: space-between; color: var(--soft); }

@@ -41,20 +41,27 @@ export function monthHead(table: Timetable, month: number, shift: number): { tit
   return { title: formatDay(month, { month: "long", year: "numeric" }), note: `${a.month === z.month ? "" : `${from} and `}${z.month} ${z.year}` };
 }
 
-/** Every month that visitors can turn to, as links, so that they work before the page's script does. */
-export function monthLinks(table: Timetable, month: number, today: number): string {
+const CRESCENT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.6A8.6 8.6 0 1 1 10.6 3.6A7 7 0 0 0 20 14.6Z"/></svg>';
+
+/**
+ * Every month that visitors can turn to, as links, so that they work before the page's script does. `open` is the
+ * month to mark, or "ramadan", which has a calendar of its own and stands after the month in which it starts.
+ */
+export function monthLinks(table: Timetable, open: number | "ramadan", today: number, ramadan: number | null): string {
   if (table.empty) return "";
+  const current = (on: boolean): string => (on ? ' aria-current="true"' : "");
   let html = "";
   for (let m = monthOf(table.first); m <= monthOf(table.end(today)); m = addMonths(m, 1)) {
     const year = !html || new Date(m).getUTCMonth() === 0;
-    html += `<a href="/timetable?month=${monthKey(m)}" data-month="${monthKey(m)}"${m === month ? ' aria-current="true"' : ""}>${formatDay(m, { month: "short", ...(year && { year: "numeric" }) })}</a>`;
+    html += `<a href="/timetable?month=${monthKey(m)}" data-month="${monthKey(m)}"${current(m === open)}>${formatDay(m, { month: "short", ...(year && { year: "numeric" }) })}</a>`;
+    if (ramadan != null && monthOf(ramadan) === m) html += `<a href="/ramadan"${current(open === "ramadan")}>${CRESCENT}Ramadan</a>`;
   }
   return html;
 }
 
 /* ---------- new times ---------- */
 
-const SUNRISE = 1, DHUHR = 2, MAGHRIB = 4;
+const FAJR = 0, SUNRISE = 1, DHUHR = 2, MAGHRIB = 4;
 
 /**
  * Whether a Jama’ah time starts on this day: whether the same prayer had another time when it was last held. So
@@ -69,7 +76,7 @@ export function isNew(table: Timetable, day: Day, i: number): boolean {
   return last != null && last.jamaat[i] !== day.jamaat[i] && !movedAlong(table, last, day, i, "jamaat");
 }
 
-const HEADINGS = ["Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"];
+export const HEADINGS = ["Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"];
 
 /** The prayers that get a new Jama’ah time on this day. */
 const newOn = (table: Timetable, day: Day): number[] => COLUMNS.filter((i) => isNew(table, day, i));
@@ -115,41 +122,74 @@ function noNews(table: Timetable, days: Day[]): string {
   return `<p class="mnew"><b>${said}</b>${next}</p>`;
 }
 
+/** Times can be added before their Jama’ah times are. */
+export function missingNote(days: Day[]): string {
+  const known = (day: Day): number => COLUMNS.filter((i) => day.jamaat[i] != null).length;
+  return days.some((day) => known(day) < COLUMNS.length - 1) ? `${days.some(known) ? "Some" : "The"} Jama’ah times haven’t been added yet` : "";
+}
+
 /* ---------- the table ---------- */
 
-const HEAD = `<colgroup><col class="w-d"><col class="w-h"><col><col class="w-s"><col><col><col><col></colgroup>
-<thead><tr><th scope="col">Date</th><th scope="col" class="hj">Hijri</th>${HEADINGS.map((name, i) =>
-  `<th scope="col">${name}${i === SUNRISE ? "" : "<small><span>Begins</span> <b>Jama’ah</b></small>"}</th>`).join("")}</tr></thead>`;
+/** What the beginning of a prayer means to someone who is fasting. */
+export const FAST: Record<number, string> = { [FAJR]: "Suhoor ends", [MAGHRIB]: "Iftar" };
 
-function row(table: Timetable, day: Day, today: number, shift: number, first: boolean, last: boolean): string {
-  const h = hijri(day.ms, shift), isToday = day.ms === today, jumuah = day.names[DHUHR] === "Jumu’ah", yesterday = table.day(day.ms - DAY_MS), tomorrow = table.day(day.ms + DAY_MS);
-  const cells = COLUMNS.map((i) => {
-    const begins = `<span class="be">${i === SUNRISE ? "" : '<i class="vh">begins </i>'}${time12(day.begins[i]!)}</span>`;
+/** The top of the table. `days` are the headings of the two columns about the day itself. */
+export const tableHead = (days: string, fast = false): string => `<colgroup><col class="w-d"><col class="w-h"><col><col class="w-s"><col><col><col><col></colgroup>
+<thead><tr>${days}${HEADINGS.map((name, i) => {
+  const begins = fast ? FAST[i] : undefined;
+  return `<th scope="col">${begins ? `<em>${begins}</em>` : ""}${name}${i === SUNRISE ? "" : `<small><span>${begins ?? "Begins"}</span> <b>Jama’ah</b></small>`}</th>`;
+}).join("")}</tr></thead>`;
+
+/**
+ * The times of one day. `before` and `after` are the days above and below it in the table, if none is missing between
+ * them. `fast` sets the two times apart that a fast begins and ends with.
+ */
+export function timeCells(day: Day, before: Day | undefined, after: Day | undefined, fresh: (i: number) => boolean, fast = false): string {
+  const lane = (kind: string, starts: boolean, ends: boolean): string => `<i class="lane${kind}${starts ? " s" : ""}${ends ? " e" : ""}"></i>`;
+  return COLUMNS.map((i) => {
+    const edge = fast ? FAST[i] : undefined;
+    const begins = `<span class="be">${i === SUNRISE ? "" : `<i class="vh">${edge ?? "begins"} </i>`}${time12(day.begins[i]!)}</span>`;
     if (i === SUNRISE) return `<td><div class="c one">${begins}</div></td>`;
-    const jamaat = day.jamaat[i], fresh = isNew(table, day, i), friday = jumuah && i === DHUHR;
-    const starts = first || yesterday.jamaat[i] == null, ends = last || tomorrow.jamaat[i] == null;
-    const lane = jamaat == null ? "" : `<i class="lane${starts ? " s" : ""}${ends ? " e" : ""}"></i>`;
-    const time = jamaat == null ? "" : `<span class="ja${fresh ? " new" : ""}">${friday ? "" : '<i class="vh">Jama’ah </i>'}<i>${time12(jamaat)}</i>${friday ? "<small>Jumu’ah</small>" : ""}</span>`;
-    return `<td><div class="c">${lane}${begins}${time}</div></td>`;
+    const jamaat = day.jamaat[i], friday = i === DHUHR && day.names[DHUHR] === "Jumu’ah";
+    const lanes = (edge ? lane(" fast", !before, !after) : "") + (jamaat == null ? "" : lane("", before?.jamaat[i] == null, after?.jamaat[i] == null));
+    const said = `${fresh(i) ? "new " : ""}${friday ? "" : "Jama’ah "}`;
+    const time = jamaat == null ? "" : `<span class="ja${fresh(i) ? " new" : ""}">${said && `<i class="vh">${said}</i>`}<i>${time12(jamaat)}</i>${friday ? "<small>Jumu’ah</small>" : ""}</span>`;
+    return `<td><div class="c${edge ? " fa" : ""}">${lanes}${begins}${time}</div></td>`;
   }).join("");
-  const date = `<span class="wd">${formatDay(day.ms, { weekday: "short" })}</span> <b>${new Date(day.ms).getUTCDate()}</b>`;
-  return `<tr class="day-row${isToday ? " now" : ""}${jumuah ? " fr" : ""}${day.ms < today ? " past" : ""}"${isToday ? ' id="today-row" aria-current="date"' : ""}>` +
-    `<th scope="row"><a class="d" href="/${isToday ? "" : `?date=${toDate(day.ms)}`}"><span>${date}</span><small>${isToday ? "Today" : `${h.day} ${h.brief}`}</small></a></th>` +
-    `<td class="hj">${isToday ? '<b class="tw">Today</b>' : ""}${h.day} ${h.short}</td>${cells}</tr>`;
 }
 
-/** What the month's Maghrib has in common. Only said when it is true of every day shown. */
-export function maghribNote(days: Day[]): string {
-  const waits = new Set(days.map((d) => (d.jamaat[MAGHRIB] ?? NaN) - d.begins[MAGHRIB]!)), [wait] = waits;
-  return waits.size === 1 && wait! > 0 ? `Maghrib Jama’ah is ${wait} minute${wait === 1 ? "" : "s"} after Maghrib begins. ` : "";
+export const dayRow = (day: Day, today: number, cells: string): string => {
+  const isToday = day.ms === today;
+  return `<tr class="day-row${isToday ? " now" : ""}${day.names[DHUHR] === "Jumu’ah" ? " fr" : ""}${day.ms < today ? " past" : ""}"${isToday ? ' id="today-row" aria-current="date"' : ""}>${cells}</tr>`;
+};
+/** Where a day is shown on its own. */
+export const dayPath = (day: Day, today: number): string => (day.ms === today ? "/" : `/?date=${toDate(day.ms)}`);
+
+/** The day after or before this one in a list, if none is missing between them. */
+export const beside = (day: Day, other: Day | undefined): Day | undefined => (other && Math.abs(other.ms - day.ms) === DAY_MS ? other : undefined);
+
+const HEAD = tableHead('<th scope="col">Date</th><th scope="col" class="hj">Hijri</th>');
+
+function row(table: Timetable, day: Day, today: number, shift: number, before: Day | undefined, after: Day | undefined): string {
+  const h = hijri(day.ms, shift), isToday = day.ms === today;
+  const date = `<span class="wd">${formatDay(day.ms, { weekday: "short" })}</span> <b>${new Date(day.ms).getUTCDate()}</b>`;
+  return dayRow(day, today, `<th scope="row"><a class="d" href="${dayPath(day, today)}"><span>${date}</span><small>${isToday ? "Today" : `${h.day} ${h.brief}`}</small></a></th>` +
+    `<td class="hj">${isToday ? '<b class="tw">Today</b>' : ""}${h.day} ${h.short}</td>${timeCells(day, before, after, (i) => isNew(table, day, i))}`);
 }
+
+/** How long after a prayer begins its Jama’ah is, in words. Only when that is true of every day shown. */
+export function waitNote(days: Day[], i: number, begins = `${HEADINGS[i]} begins`): string {
+  const waits = new Set(days.map((d) => (d.jamaat[i] ?? NaN) - d.begins[i]!)), [wait] = waits;
+  return waits.size === 1 && wait! > 0 ? `${HEADINGS[i]} Jama’ah is ${wait} minute${wait === 1 ? "" : "s"} after ${begins}. ` : "";
+}
+/** What the month's Maghrib has in common. */
+export const maghribNote = (days: Day[]): string => waitNote(days, MAGHRIB);
 
 /** Everything under the month's name. */
 export function monthBody(table: Timetable, month: number, today: number, shift: number): string {
   const days = daysIn(table, month);
   if (!days.length) return `<p class="mnew">There are no times for this month yet.</p>`;
-  const next = (day: Day | undefined, to: Day | undefined): boolean => !!day && !!to && to.ms - day.ms === DAY_MS;
   return `${newsHtml(table, days)}<p class="mkey"><span>Top: prayer begins</span><b>Bottom: Jama’ah</b></p>
-<table class="mt" id="mt">${HEAD}<tbody>${days.map((day, n) => row(table, day, today, shift, !next(days[n - 1], day), !next(day, days[n + 1]))).join("\n")}</tbody></table>
+<table class="mt" id="mt">${HEAD}<tbody>${days.map((day, n) => row(table, day, today, shift, beside(day, days[n - 1]), beside(day, days[n + 1]))).join("\n")}</tbody></table>
 <p class="mnote">${maghribNote(days)}Choose a date to open that day.</p>`;
 }

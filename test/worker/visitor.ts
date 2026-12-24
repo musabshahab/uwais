@@ -7,6 +7,7 @@ import adminHtml from "../../admin.html?raw";
 import lostHtml from "../../404.html?raw";
 import todayHtml from "../../index.html?raw";
 import monthHtml from "../../timetable.html?raw";
+import ramadanHtml from "../../ramadan.html?raw";
 import manifest from "../../public/manifest.webmanifest?raw";
 import tvHtml from "../../tv.html?raw";
 import type { Change } from "../../src/worker/db.ts";
@@ -53,7 +54,7 @@ function publishKeys(): void {
 /* ---------- the static files ---------- */
 
 const FILES: Record<string, string> = {
-  "/": todayHtml, "/timetable": monthHtml, "/tv": tvHtml, "/admin": adminHtml, "/404": lostHtml,
+  "/": todayHtml, "/timetable": monthHtml, "/ramadan": ramadanHtml, "/tv": tvHtml, "/admin": adminHtml, "/404": lostHtml,
   "/manifest.webmanifest": manifest, "/robots.txt": "User-agent: *",
 };
 const TAG = '"1"';

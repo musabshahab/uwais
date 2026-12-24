@@ -5,7 +5,7 @@ import { build, type Plugin, type Rolldown } from "vite";
 const SOURCE = fileURLToPath(new URL("src/sw/sw.ts", import.meta.url));
 
 /** The pages that work offline. The admin page and everything only it uses are left out. */
-const PAGES = ["index.html", "timetable.html", "tv.html"];
+const PAGES = ["index.html", "timetable.html", "ramadan.html", "tv.html"];
 
 /** Today shows it, and it is the icon on every page’s tab. It isn’t a built file, so nothing in the pages’ code names it. */
 const LOGO = "/logo.svg";

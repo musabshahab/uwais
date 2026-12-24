@@ -260,7 +260,7 @@ describe("writes that don't come from the admin page", () => {
 
 describe("mosque details", () => {
   test("are tidied, saved and shown to visitors", async () => {
-    const site = { name: "Masjid Test", address: "1 High Street", phone: "0123 456", email: "hello@uwais.test", hijriShift: -1, quiet: 5 };
+    const site = { name: "Masjid Test", address: "1 High Street", phone: "0123 456", email: "hello@uwais.test", hijriShift: -1, ramadan: "2027-02-09", quiet: 5 };
     const response = await send("PUT", "/admin/api/site", { ...site, name: "  Masjid Test ", colour: "red" });
     expect(await response.json()).toEqual(site);
     expect((await state()).site).toEqual(site);
@@ -276,12 +276,12 @@ describe("mosque details", () => {
   test("that aren't sent stay as they are, so that two people can each change something", async () => {
     await send("PUT", "/admin/api/site", { name: "Masjid Test", hijriShift: 1, quiet: 5 });
     await send("PUT", "/admin/api/site", { phone: "0123 456" });
-    expect((await state()).site).toEqual({ name: "Masjid Test", address: "", phone: "0123 456", email: "", hijriShift: 1, quiet: 5 });
+    expect((await state()).site).toEqual({ name: "Masjid Test", address: "", phone: "0123 456", email: "", hijriShift: 1, ramadan: "", quiet: 5 });
   });
 
   test("are cut to length, and numbers out of range fall back", async () => {
-    await send("PUT", "/admin/api/site", { name: "x".repeat(100), address: 5, hijriShift: 3, quiet: 2.5 });
-    expect((await state()).site).toMatchObject({ name: "x".repeat(60), address: "", hijriShift: 0, quiet: 2 });
+    await send("PUT", "/admin/api/site", { name: "x".repeat(100), address: 5, hijriShift: 3, ramadan: "2027-02-30", quiet: 2.5 });
+    expect((await state()).site).toMatchObject({ name: "x".repeat(60), address: "", hijriShift: 0, ramadan: "", quiet: 2 });
   });
 });
 
