@@ -30,8 +30,26 @@ h1 { font-size: clamp(48px, min(7.6vw, 12.5svh), 116px); text-wrap: balance; }
 .step button:disabled { opacity: .45; text-decoration: none; cursor: default; }
 
 #back, .mnav button { min-height: 44px; padding: 0 18px; border-radius: 22px; font-weight: 600; font-size: 17px; color: #fff; }
-#back { margin-top: 14px; background: #0a143cb8; }
+#back { background: #0a143cb8; }
 #back:hover { background: #0a143ce6; }
+.acts { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.acts > * { margin-top: 14px; }
+
+/* Only on touch screens, where the browser's own way to share is hard to find, or missing once the site is installed. */
+#share { display: none; }
+@media (pointer: coarse) {
+  /* The sky shows through. */
+  #share { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px 0 14px; border: 1px solid #ffffff66; border-radius: 22px; background: #0a143c2e; color: #fff; font-weight: 600; font-size: 17px; }
+  #share:active { background: #0a143c80; }
+}
+#share svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#share .apple { display: none; }
+/* Only iPhones and iPads know this property. */
+@supports (-webkit-touch-callout: none) {
+  #share .apple { display: block; }
+  #share .other { display: none; }
+}
+.said { position: fixed; z-index: 9; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); padding: 10px 18px; border-radius: 22px; background: #0a143c; color: #fff; font-weight: 600; box-shadow: 0 0 0 1px #ffffff40; overflow-wrap: anywhere; }
 
 /* A few stars that glow and fade. What passes through the sky is drawn on #alive: see alive.ts. */
 #twinkle { position: absolute; inset: 0; opacity: var(--night); transition: opacity .4s; }
@@ -442,12 +460,22 @@ p.mnew > b { margin-right: 18px; }
   .times .be { font-size: 26px; }
   .times .ja { font-size: 36px; padding-bottom: 6px; }
 }
+/* A phone held sideways: the buttons stand beside the line under the countdown, where they don't push the times down. */
+@media (max-height: 480px) and (min-width: 761px) {
+  .next { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 20px; align-items: center; }
+  .next h1 { grid-column: 1 / -1; }
+  .acts { margin: -6px 0; }
+  /* There is only room for one. After a long line it reaches in under the date. */
+  .acts > * { flex: none; margin-top: 0; }
+  #back:not([hidden]) + #share { display: none; }
+}
 @media (max-width: 760px) and (max-height: 760px) {
   :root { --strip: 12px; }
   .hero { grid-template-rows: auto auto minmax(150px, 1fr) auto; }
   /* Over the sky, where it takes no room from the times. */
   .next { position: relative; }
-  #back { position: absolute; left: 0; top: 100%; margin-top: 4px; }
+  .acts { position: absolute; left: 0; top: 100%; width: max-content; }
+  .acts > * { margin-top: 4px; }
   .times [role=rowheader] { padding-top: 2px; }
   .times .hd span { min-height: 44px; }
 }
@@ -473,7 +501,7 @@ p.mnew > b { margin-right: 18px; }
     color-scheme: light;
   }
   body { background: #fff; color: #000; }
-  .bar nav, .mnav, .months, .mhead #town, .mkey, footer .links { display: none !important; }
+  .bar nav, #share, .mnav, .months, .mhead #town, .mkey, footer .links { display: none !important; }
   .bar, .mhead { background: none; color: #000; }
   footer, footer b { color: #000; }
   /* A month still fits on one sheet, with the mosque's details, and in colour. Only here: the dark land of the other pages would be printed too, under black text. */

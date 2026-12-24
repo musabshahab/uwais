@@ -112,6 +112,9 @@ function timesTable(day: Day, next: Next | null, tv: boolean, jumuah: Minutes | 
     row("be", "Begins", (i) => time(day.begins[i]), "Friday")}${row("ja", "Jama’ah", (i) => time(day.jamaat[i]), time(jumuah))}</div>`;
 }
 
+/** Shown on touch screens only, with the sign for sharing that the device itself uses: see site.css. */
+const SHARE = `<button type="button" id="share"><svg class="apple" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9.5H6.5A1.5 1.5 0 0 0 5 11v8.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V11a1.5 1.5 0 0 0-1.5-1.5H16M12 15V3M8.5 6.3 12 2.8l3.5 3.5"/></svg><svg class="other" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.1" cy="12" r="2.7"/><circle cx="17.9" cy="5.3" r="2.7"/><circle cx="17.9" cy="18.7" r="2.7"/><path d="M8.4 10.7l7.2-4.1M8.4 13.3l7.2 4.1"/></svg>Share</button>`;
+
 function scene(m: Moment, tv: boolean): string {
   const sky = paletteAt(m.day, m.minutes, true).stops;
   const clock = `${time12(m.minutes)}<small>${m.minutes < 720 ? "am" : "pm"}</small>`;
@@ -121,7 +124,7 @@ function scene(m: Moment, tv: boolean): string {
 ${tv ? "" : bar(m.site, "/")}
 <div class="say">
 ${tv ? `<p class="clock" id="clock">${clock}</p>` : ""}
-<div class="next"><h1><span id="what">${m.head.what}</span> <span id="until">${untilHtml(m.head)}</span></h1><p class="when" id="when">${m.head.detail}</p>${tv ? "" : `<button type="button" id="back"${m.live ? " hidden" : ""}>Back to today</button>`}</div>
+<div class="next"><h1><span id="what">${m.head.what}</span> <span id="until">${untilHtml(m.head)}</span></h1><p class="when" id="when">${m.head.detail}</p>${tv ? "" : `<div class="acts"><button type="button" id="back"${m.live ? " hidden" : ""}>Back to today</button>${SHARE}</div>`}</div>
 <div class="day"><p><b id="greg">${longDate(m.day.ms)}</b><span id="hijri">${hijriText(m.day.ms, m.site.hijriShift)}</span></p>
 <svg id="moon" viewBox="-32 -32 64 64" role="img" aria-label="Tonight’s moon"></svg>
 ${tv ? "" : `<div class="step"><button type="button" id="before" data-s="‹" aria-label="Day before">Day before</button><button type="button" id="after" data-s="›" aria-label="Day after">Day after</button></div>`}</div>

@@ -664,7 +664,7 @@ export class Alive {
     if (!air) return;
     const box = (r: DOMRect): Box | null => (r.width && r.height ? { l: r.left - hero.left, r: r.right - hero.left, t: r.top - hero.top, b: r.bottom - hero.top } : null);
     air.words = [];
-    for (const el of document.querySelectorAll(".bar .name, .bar nav a, h1 span, #when, #back, .day p, #moon, .step button")) {
+    for (const el of document.querySelectorAll(".bar .name, .bar nav a, h1 span, #when, #back, #share, .day p, #moon, .step button")) {
       range.selectNodeContents(el);
       const found = box(el.matches(".name, #moon, button") ? el.getBoundingClientRect() : range.getBoundingClientRect());
       if (found) air.words.push(found);

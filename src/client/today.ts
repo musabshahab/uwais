@@ -8,6 +8,7 @@ import { $, setHtml, setText, stillness } from "./dom.ts";
 import { Live } from "./live.ts";
 import { startApp } from "./pwa.ts";
 import { Scene } from "./scene.ts";
+import { startSharing } from "./share.ts";
 
 const live = new Live(() => {
   drawn.key = "";
@@ -70,7 +71,7 @@ function layOut(): void {
   show();
 }
 const sizes = new ResizeObserver(layOut);
-for (const sel of [".hero", "#land", ".next", "#back"]) sizes.observe(document.querySelector(sel)!);
+for (const sel of [".hero", "#land", ".next", ".acts"]) sizes.observe(document.querySelector(sel)!);
 void document.fonts.ready.then(layOut);
 
 setInterval(show, 1000);
@@ -80,3 +81,4 @@ if (!stillness.matches) {
 }
 live.follow(10);
 startApp();
+startSharing();
