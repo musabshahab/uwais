@@ -1,14 +1,14 @@
-/** The sun's path over the town, with each prayer's column standing exactly under the sun at its time. */
+/** The sky over the town. The sun stands exactly over each prayer's column at its time, and comes up and goes down behind the town. */
 
 import { COLUMNS, type Day } from "../shared/day.ts";
 import { Warp } from "../shared/path.ts";
-import { clamp, colourAt, gradient, hex, mix, paletteAt, rgb } from "../shared/sky.ts";
-import { sunOf } from "../shared/sun.ts";
+import { clamp, colourAt, gradient, hex, mix, paletteAt } from "../shared/sky.ts";
+import { HORIZON } from "../shared/sun.ts";
 import { DAY_MS, type Minutes } from "../shared/times.ts";
 import type { Alive } from "./alive.ts";
 import { Clouds, type SkyFrame } from "./clouds.ts";
 import { $ } from "./dom.ts";
-import { dice, town } from "./town.ts";
+import { dice, hillsAt, town } from "./town.ts";
 
 interface Shape {
   w: number;
@@ -16,29 +16,31 @@ interface Shape {
   h: number;
   /** Centre of each column. */
   cx: number[];
-  /** The strip of land above the times, where the path runs while the sun is down. */
-  strip: number;
   /** How far down the words reach, as a share of the sky. The sky stays dark behind them. */
   words: number;
   /** How high the town stands, to the tip of the minaret. */
   town: number;
-  /** How far the roofs of the town stand above the land. */
-  roofs: number;
-  /** Greatest height of the path. */
-  rise: number;
-  arcTop: number;
+  /** Half the width of the sun. */
+  sun: number;
+  /** Where the middle of the sun is as it rises and as it sets, with its upper edge just at the top of the hills. */
+  horizon: [rising: number, setting: number];
+  /** The highest its middle may go and still be clear of the words. */
+  top: number;
 }
 
 export interface Frame {
   day: Day;
   minutes: Minutes;
-  /** The minute of its path the sun is at, or null while it is gone for the night. */
+  /** The minute of its way across the page the sun is at, or null while it is gone for the night. */
   sun: Minutes | null;
   /** The column to mark, or null for none. */
   column: number | null;
   /** The masjid's lights are brighter while people are coming to a jamaat. */
   doorsOpen: boolean;
 }
+
+/** Half the width of the sun as it is in the style sheet. */
+const SUN = 28;
 
 export class Scene {
   /** Set while something else covers the page, so that the sky isn't painted for nothing. */
@@ -70,41 +72,51 @@ export class Scene {
     // On a phone the date stands above the headline. What doesn’t count is -Infinity and not 0, because the page may be scrolled.
     const dayBottom = small ? -Infinity : day.bottom - (tv ? 0 : 40), backBottom = back?.height ? back.bottom : -Infinity;
     const townHeight = hero.width < 900 ? 88 : (hero.width * 160) / 2200;
-    const text = Math.max(next.bottom, backBottom, dayBottom) - hero.top, strip = parseFloat(getComputedStyle($("land")).paddingTop);
+    const text = Math.max(next.bottom, backBottom, dayBottom) - hero.top;
+    const cx = COLUMNS.map((i) => {
+      const r = column("hd", i).getBoundingClientRect();
+      return r.left + r.width / 2 - hero.left;
+    });
+    const wide = tv && hero.width > hero.height, sun = SUN * (wide ? Math.min(hero.width, hero.height * 1.78) / 1200 : tv ? hero.width / 800 : small ? 0.86 : 1);
+    const edge = (i: number): number => h - hillsAt(cx[i]!, hero.width, townHeight) + sun;
     this.shape = {
       w: hero.width,
       h,
-      cx: COLUMNS.map((i) => {
-        const r = column("hd", i).getBoundingClientRect();
-        return r.left + r.width / 2 - hero.left;
-      }),
-      strip,
+      cx,
       words: clamp(text / h, 0.4, 0.86),
       town: townHeight,
-      roofs: townHeight * 0.45,
-      // On a wide TV the words stand to either side, so the path may rise a little between them.
-      // The sun must stay clear of them too, and is larger on a TV.
-      rise: Math.max(tv ? 90 : 64, h - text - (tv ? strip : 34)) * (tv && innerWidth > innerHeight ? 1.2 : 1),
-      arcTop: box("#arc")!.top - hero.top,
+      sun,
+      horizon: [edge(1), edge(4)],
+      // On a wide TV the words stand to either side, and there is room for a little more of it between them.
+      top: text + sun * (wide ? 0.4 : 1.5),
     };
     $("sky").style.height = `${h}px`;
-    $("path").setAttribute("height", String(h + this.shape.strip));
     $("town").style.height = `${townHeight}px`;
     $("town").style.top = `${h - townHeight + 1}px`;
     this.stars();
     this.pillarKey = "";
   }
 
+  /** The words over the sky, line by line. The countdown keeps the room that its longest line needs. */
+  private wordsAt(): { left: number; right: number; top: number; bottom: number }[] {
+    const hero = document.querySelector(".hero")!.getBoundingClientRect(), range = document.createRange();
+    return [...document.querySelectorAll(".bar a, .clock, h1 span, #when, .day p, #moon, .step button")].map((el) => {
+      range.selectNodeContents(el);
+      const r = (el.matches("p, span") ? range : el).getBoundingClientRect(), wide = el.id === "until" ? r.height * 2 : 0, right = el.closest(".tv .next");
+      return { left: r.left - hero.left - (right ? wide : 0), right: r.right - hero.left + (right ? 0 : wide), top: r.top - hero.top, bottom: r.bottom - hero.top };
+    });
+  }
+
   private stars(): void {
     const { w, h } = this.shape!, canvas = $<HTMLCanvasElement>("stars"), ratio = Math.min(2, devicePixelRatio || 1);
     canvas.width = w * ratio;
     canvas.height = h * ratio;
-    const c = canvas.getContext("2d")!, roll = dice(11);
+    const c = canvas.getContext("2d")!, roll = dice(11), words = this.wordsAt();
     c.scale(ratio, ratio);
     for (let i = 0; i < (w * h) / 3600; i++) {
       const x = roll() * w, y = roll() ** 1.35 * h, size = 0.5 + roll() ** 6 * 1.1, bright = roll(), warm = roll() > 0.8;
-      // None behind the menu.
-      if (y < 60 && x > w * 0.4) continue;
+      // None behind the words, where a star looks like a full stop.
+      if (words.some((k) => x > k.left - 8 && x < k.right + 8 && y > k.top - 4 && y < k.bottom + 4)) continue;
       c.globalAlpha = (0.25 + bright * 0.6) * (1 - (y / h) * 0.75);
       c.fillStyle = warm ? "#ffe9cf" : "#eaf0ff";
       c.beginPath();
@@ -114,7 +126,7 @@ export class Scene {
   }
 
   draw({ day, minutes: m, sun: along, column: on, doorsOpen }: Frame): void {
-    const root = document.documentElement.style, sun = sunOf(day), p = paletteAt(day, m, doorsOpen);
+    const root = document.documentElement.style, p = paletteAt(day, m, doorsOpen);
     for (const name of Object.keys(p.css)) root.setProperty(name, p.css[name]!);
     root.colorScheme = p.up ? "light" : "dark";
     const s = this.shape;
@@ -122,42 +134,14 @@ export class Scene {
     this.pillar(on);
     this.moon(day.ms, p.height);
 
-    /* the path */
-    const { tv } = this, phone = s.w < 700, margin = phone ? 18 : 28, warp = new Warp(day, s.cx, s.w, margin), ink = rgb(p.ink);
-    const y = (height: number): number => {
-      const lift = 0.055 * s.rise * height, depth = s.strip - 16;
-      return height >= 0 ? s.h - s.rise * Math.tanh(lift / s.rise) : s.h - depth * Math.tanh(lift / depth);
-    };
-    // The line itself runs from one edge of the page to the other.
-    const reached = along ?? m, first = `M0 ${y(sun.height(warp.start)).toFixed(1)}`;
-    let whole = first, gone = "";
-    for (let q = warp.start; q <= warp.end + 1; q += 6) {
-      const point = `L${warp.x(q).toFixed(1)} ${y(sun.height(q)).toFixed(1)}`;
-      whole += point;
-      if (q <= reached) gone = (gone || first) + point;
-    }
-    whole += `H${s.w}`;
-    if (reached > warp.end) gone = whole;
-    const width = tv ? 4 : 2.5;
-    const stems = [1, 2, 3, 4].map((i) => `<path d="M${s.cx[i]} ${y(sun.height(day.at[i]!))}V${s.h}" stroke="#fff" stroke-opacity=".5" stroke-width="1.5"/>`).join("");
-    $("path").innerHTML = `${stems}<defs><clipPath id="clip-above"><rect width="${s.w}" height="${s.h}"/></clipPath><clipPath id="clip-below"><rect y="${s.h}" width="${s.w}" height="400"/></clipPath></defs>
-<g fill="none" stroke="#fff" stroke-width="${width}" stroke-linecap="round" clip-path="url(#clip-above)"><path d="${whole}" stroke-dasharray="1 9" stroke-opacity=".9"/><path d="${gone}" stroke-opacity=".75"/></g>`;
-    const dots = COLUMNS.map((i) => {
-      const height = sun.height(day.at[i]!), top = y(height);
-      const stem = i < 1 || i > 4 ? "" : `<path d="M${s.cx[i]} ${top + (tv ? 10 : 7)}V${s.h + s.strip - 6}" stroke="${ink}" stroke-opacity=".3" stroke-width="1.5" clip-path="url(#clip-below)"/>`;
-      return `<circle cx="${s.cx[i]}" cy="${top}" r="${tv ? 8 : 5.5}" fill="${height < 0 ? ink : "#fff"}"/>${stem}`;
-    }).join("");
-    $("under").innerHTML = `<g fill="none" stroke="${ink}" stroke-width="${width}" stroke-linecap="round" clip-path="url(#clip-below)"><path d="${whole}" stroke-dasharray="1 9" stroke-opacity=".75"/><path d="${gone}" stroke-opacity=".5"/></g>${dots}`;
-
     /* the sun */
-    const height = p.height, sx = warp.x(reached), sy = y(height), size = tv ? s.strip / 49 : phone ? 0.8 : 1;
+    const phone = s.w < 700, warp = new Warp(day, s.cx, s.w, phone ? 18 : 28), height = p.height;
+    // It climbs quickly from the horizon and then ever more slowly, so that a high summer sun stays below the words too.
+    const sx = warp.x(along ?? m), [rising, setting] = s.horizon, across = clamp((sx - s.cx[1]!) / (s.cx[4]! - s.cx[1]!), 0, 1);
+    const from = rising + (setting - rising) * across, sy = from - Math.max(s.sun * 1.7, from - s.top) * Math.tanh(0.08 * (height - HORIZON));
     const disc = $("disc").style;
-    disc.transform = `translate(${sx}px,${Math.min(sy, s.h + 60)}px) scale(${size})`;
+    disc.transform = `translate(${sx}px,${Math.min(sy, s.h + s.sun * 2)}px) scale(${s.sun / SUN})`;
     disc.opacity = along != null && height > -5 ? "1" : "0";
-    const ring = $("ring");
-    ring.style.transform = `translate(${sx}px,${sy - s.arcTop}px)`;
-    // From the moment the roofs hide the sun a ring takes its place, so there is always something moving along the path.
-    ring.classList.toggle("down", along != null && sy - 28 * size > s.h - s.roofs);
 
     /* the sky behind it all */
     const f = s.words, evening = p.evening;

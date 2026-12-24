@@ -48,10 +48,10 @@ float f(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n(p);p=p*2.03+17.1;a*=
 void main(){vec2 p=vec2(gl_FragCoord.x,R.y-gl_FragCoord.y);float v=p.y/R.y;vec3 c=C[0];
 for(int i=1;i<5;i++)c=mix(c,C[i],smoothstep(P[i-1],P[i],v));
 vec2 q=vec2(p.x/R.y*1.15+T,v*5.2);float a=f(q),b=f(q+vec2((Q.x-p.x)/R.y*.18,.32));
-float m=smoothstep(.47,.78,a)*smoothstep(P[1],P[1]+(1.-P[1])*.45,v)*W;
-c=mix(c,mix(B,L,smoothstep(-.12,.2,a-b+.06)),m*.72);
 vec2 z=(p-Q)/R.y;float d=length(z);
-float g=I*(.55*exp(-d*9.)+.42*exp(-d*3.4)*smoothstep(P[1]-.1,P[1]+.25,v))+H*exp(-abs(z.x)*1.7)*exp(-(1.-v)*5.5);
+float m=smoothstep(.47,.78,a)*smoothstep(P[1],P[1]+(1.-P[1])*.45,v)*W*mix(1.,smoothstep(.03,.3,d),min(1.,I*2.));
+c=mix(c,mix(B,L,smoothstep(-.12,.2,a-b+.06)),m*.72);
+float g=I*(.3*exp(-d*9.)+.36*exp(-d*3.4)*smoothstep(P[1]-.1,P[1]+.25,v))+H*exp(-abs(z.x)*1.7)*exp(-(1.-v)*5.5);
 c=1.-(1.-c)*(1.-G*clamp(g,0.,1.));
 c+=(h(floor(p)).r-.5)/160.;gl_FragColor=vec4(c,1.);}`;
 

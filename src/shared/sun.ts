@@ -12,7 +12,8 @@ const RAD = Math.PI / 180;
 const LAT = 55;
 const LON = -1.35;
 
-const HORIZON = -0.833;
+/** The height of the sun's middle as its upper edge comes up or goes down. */
+export const HORIZON = -0.833;
 
 function solar(ms: number): { sin: number; cos: number; noonUtc: number } {
   const n = (ms - Date.UTC(2000, 0, 1)) / 864e5;

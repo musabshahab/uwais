@@ -114,7 +114,7 @@ function scene(m: Moment, tv: boolean): string {
   const clock = `${time12(m.minutes)}<small>${m.minutes < 720 ? "am" : "pm"}</small>`;
   return `<section class="hero" aria-label="${m.live ? "Today" : longDate(m.day.ms)}">
 <div class="sky" id="sky" style="background:${gradient(sky)}"><canvas id="gl"></canvas><canvas id="stars"></canvas>${tv ? "" : `<div id="twinkle" hidden></div>`}<div id="disc"></div>${tv ? "" : `<canvas id="alive"></canvas>`}</div>
-<svg id="path" aria-hidden="true"></svg><svg id="town" aria-hidden="true" viewBox="0 0 2200 160" preserveAspectRatio="xMidYMax slice"></svg>
+<svg id="town" aria-hidden="true" viewBox="0 0 2200 160" preserveAspectRatio="xMidYMax slice"></svg>
 ${tv ? "" : bar(m.site, "/")}
 <div class="say">
 ${tv ? `<p class="clock" id="clock">${clock}</p>` : ""}
@@ -123,9 +123,7 @@ ${tv ? `<p class="clock" id="clock">${clock}</p>` : ""}
 <svg id="moon" viewBox="-32 -32 64 64" role="img" aria-label="Tonight’s moon"></svg>
 ${tv ? "" : `<div class="step"><button type="button" id="before" data-s="‹" aria-label="Day before">Day before</button><button type="button" id="after" data-s="›" aria-label="Day after">Day after</button></div>`}</div>
 </div>
-<div class="arc" id="arc"><div id="ring"></div></div>
 <div class="land" id="land"><div id="pillar" hidden></div>${timesTable(m.day, m.next)}${tv ? `<p class="ticker" id="ticker"></p>` : ""}</div>
-<svg id="under" aria-hidden="true"></svg>
 </section>`;
 }
 

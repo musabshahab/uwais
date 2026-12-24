@@ -120,7 +120,7 @@ export function paletteAt(day: Day, m: Minutes, doorsOpen: boolean): Palette {
       "--far": rgb(mix(near, stops[2]!, 0.8)),
       "--lamp": String(clamp((1 - height) / 4, 0, 1) * (doorsOpen ? 1 : 0.8)),
       "--night": String(clamp((-height - 5) / 9, 0, 1)),
-      "--sun": rgb(colourAt([[-2, hex(evening ? "#ff8f4a" : "#ffb98f")], [6, hex("#ffe2a4")], [16, hex("#fff6dc")]], height)),
+      "--sun": rgb(colourAt([[-1, hex(evening ? "#ffe08a" : "#ffd27a")], [6, hex(evening ? "#fff3cc" : "#ffefbe")], [16, hex("#fffbee")]], height)),
     },
   };
 }
