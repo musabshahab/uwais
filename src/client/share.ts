@@ -9,9 +9,9 @@ export function startSharing(): void {
     // Another day than today is the plain home page here. Only the address goes along: some apps on iPhones drop it when they also get words.
     const { href: url } = document.querySelector<HTMLLinkElement>("link[rel=canonical]")!;
     if (!("share" in navigator)) return void copy(url);
-    // Closing the menu without sharing also ends here, and needs no answer.
+    // Closing the menu without sharing also ends here, and so does a second tap while it opens. Neither needs an answer.
     navigator.share({ url }).catch((error: Error) => {
-      if (error.name !== "AbortError") void copy(url);
+      if (error.name !== "AbortError" && error.name !== "InvalidStateError") void copy(url);
     });
   });
 }

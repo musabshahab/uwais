@@ -1333,6 +1333,52 @@ test.describe("on a phone", () => {
     await expect(page.locator(".said")).toHaveCount(0);
   });
 
+  test("a second tap while the share menu opens copies nothing", async ({ page }) => {
+    // Like a browser whose menu stays open: https://www.w3.org/TR/web-share/#share-method
+    await page.addInitScript(() => {
+      let taps = 0;
+      Object.defineProperty(navigator, "share", { value: () => {
+        document.title = `${++taps} taps`;
+        return taps > 1 ? Promise.reject(new DOMException("", "InvalidStateError")) : new Promise(() => {});
+      } });
+    });
+    await openAt(page, "/", "2027-01-14T11:00:00Z");
+    const share = page.getByRole("button", { name: "Share" });
+    await share.click();
+    await share.click();
+    await expect(page).toHaveTitle("2 taps");
+    await page.clock.runFor(1000);
+    await expect(page.locator(".said")).toHaveCount(0);
+  });
+
+  test("on a phone held sideways the Share button takes no room from the times", async ({ page }) => {
+    await openAt(page, "/", "2027-01-14T11:00:00Z");
+    const share = page.locator("#share"), top = async () => (await page.locator("#times").boundingBox())!.y;
+    for (const [width, height] of [[667, 375], [844, 390], [932, 430]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(share).toBeInViewport({ ratio: 1 });
+      const withIt = await top();
+      await share.evaluate((e) => (e.hidden = true));
+      expect(await top(), `${width} px`).toBe(withIt);
+      await share.evaluate((e) => (e.hidden = false));
+    }
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(page.locator("#times .be").first()).toBeInViewport({ ratio: 1 });
+    // Another day has the way back in its place.
+    for (const [width, height] of [[780, 360], [844, 390]] as const) {
+      await page.setViewportSize({ width, height });
+      const today = await top(), back = page.getByRole("button", { name: "Back to today" });
+      await page.getByRole("button", { name: "Day after" }).click();
+      await expect(back).toBeInViewport({ ratio: 1 });
+      expect(await top(), `${width} px, another day`).toBe(today);
+      const box = (await back.boundingBox())!, before = (await page.locator("#before").boundingBox())!;
+      expect(box.height, "on one line").toBe(44);
+      expect(box.x + box.width, `${width} px`).toBeLessThan(before.x);
+      await back.click();
+      await expect(back).toBeHidden();
+    }
+  });
+
   test("the Share button stands under the countdown, beside the way back to today, and above the roofs", async ({ page }) => {
     await openAt(page, "/?date=2027-06-20", "2027-06-21T12:00:00Z");
     const share = page.getByRole("button", { name: "Share" }), back = page.getByRole("button", { name: "Back to today" });
