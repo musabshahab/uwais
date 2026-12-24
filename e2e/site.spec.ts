@@ -76,7 +76,7 @@ test("the TV counts Maghrib to its Athan, then to its Jama’ah, then asks for s
   expect(await words(page)).toMatch(/^Isha Jama’ah in /);
 });
 
-/** How much of the sun stands above the hills, from 0 to 1, and the place of its middle, from 0 at the left and the top of the sky to 1. */
+/** How much of the sun can be seen above the hills, from 0 to 1, and the place of its middle, from 0 at the left and the top of the sky to 1. */
 const sunAt = (page: Page): Promise<{ shows: number; x: number; y: number }> => page.evaluate(() => {
   const sun = document.getElementById("disc")!.getBoundingClientRect(), sky = document.getElementById("sky")!.getBoundingClientRect();
   const hills = document.querySelector<SVGGeometryElement>("#town .t-far")!, turn = hills.getScreenCTM()!.inverse(), steps = 200;
@@ -85,7 +85,9 @@ const sunAt = (page: Page): Promise<{ shows: number; x: number; y: number }> => 
     const place = new DOMPoint(sun.left + sun.width / 2, sun.top + (sun.height * k) / steps).matrixTransform(turn);
     if (place.y < 160 && !hills.isPointInFill(place)) shows++;
   }
-  return { shows: shows / steps, x: (sun.left + sun.width / 2 - sky.left) / sky.width, y: (sun.top + sun.height / 2 - sky.top) / sky.height };
+  // Out of sight at night, wherever it stands.
+  const light = Number(getComputedStyle(document.getElementById("disc")!).opacity);
+  return { shows: (shows / steps) * light, x: (sun.left + sun.width / 2 - sky.left) / sky.width, y: (sun.top + sun.height / 2 - sky.top) / sky.height };
 });
 
 for (const [name, path, viewport] of [
@@ -95,7 +97,9 @@ for (const [name, path, viewport] of [
 ] as const) {
   test(`the sun comes up on the left at sunrise and is gone on the right at Maghrib, on a bigger arc in summer, ${name}`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await openAt(page, path, "2026-12-24T08:26:00Z");
+    await openAt(page, path, "2026-12-24T08:20:00Z");
+    // The page asks for the time after every jump. An answer that comes after the next one would set its clock back.
+    await page.route("**/api/times*", (route) => route.abort());
     const at = async (time: string) => {
       await page.clock.setSystemTime(time);
       await page.clock.runFor(1000);
@@ -115,11 +119,39 @@ for (const [name, path, viewport] of [
       expect(low.shows).toBeGreaterThan(0.1);
       expect(low.x).toBeGreaterThan(0.84);
       expect((await at(from(set, 1))).shows).toBe(0);
+      await at(from(set, 180));
+      await expect(page.locator("#disc")).toHaveCSS("opacity", "0");
       starts.push(up.x);
       tops.push(top.y);
     }
     expect(starts[1]).toBeLessThan(starts[0]! - 0.03);
     expect(tops[1]).toBeLessThan(tops[0]! - 0.12);
+  });
+}
+
+for (const [name, path] of [["the home page", "/"], ["the TV", "/tv"]] as const) {
+  test(`no star stands behind the words on ${name}, also when these change`, async ({ page }) => {
+    /** The stars' brightest point in the whole sky, and behind the words, from 0 to 255. */
+    const stars = () => page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>("#stars")!, box = canvas.getBoundingClientRect(), ratio = canvas.width / box.width;
+      const brightest = (x: number, y: number, w: number, h: number): number =>
+        canvas.getContext("2d")!.getImageData(x, y, Math.max(1, w), Math.max(1, h)).data.reduce((most, value, i) => (i % 4 === 3 ? Math.max(most, value) : most), 0);
+      const words = Array.from(document.querySelectorAll("h1 span, #when"), (el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const r = range.getBoundingClientRect();
+        return brightest((r.left - box.left) * ratio, (r.top - box.top) * ratio, r.width * ratio, r.height * ratio);
+      });
+      return { sky: brightest(0, 0, canvas.width, canvas.height), words: Math.max(...words) };
+    });
+    await openAt(page, path, "2026-12-24T19:40:00Z");
+    expect(await words(page)).toMatch(/^Isha Jama’ah in /);
+    const isha = await stars();
+    expect(isha.sky).toBeGreaterThan(100);
+    expect(isha.words).toBe(0);
+    await page.clock.fastForward("00:10:00");
+    await expect.poll(() => words(page)).toMatch(/^Fajr Jama’ah in /);
+    await expect.poll(async () => (await stars()).words).toBe(0);
   });
 }
 

@@ -93,7 +93,6 @@ export interface Palette {
   /** The sun is above the horizon. */
   up: boolean;
   land: Rgb;
-  ink: Rgb;
   /** The nearest roofs. */
   near: Rgb;
   css: Record<string, string>;
@@ -108,7 +107,7 @@ export function paletteAt(day: Day, m: Minutes, doorsOpen: boolean): Palette {
     ? mix(mix(land, stops[3]!, 0.55), mix(land, stops[2]!, 0.38), clamp((height - 8) / 5, 0, 1))
     : mix(land, hex("#ffffff"), 0.14);
   return {
-    stops, height, evening, up, land, ink, near,
+    stops, height, evening, up, land, near,
     css: {
       "--land": rgb(land),
       "--ink": rgb(ink),
