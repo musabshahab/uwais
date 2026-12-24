@@ -547,8 +547,13 @@ p.mnew > b { margin-right: 18px; }
 
   .times [role=rowheader]:not(.e) { grid-row: 1; align-self: start; padding: 0; color: #fff; font-size: 17px; line-height: 44px; text-align: right; }
   .times [role=row]:nth-child(2) [role=rowheader] { grid-column: 2; }
-  .times [role=row]:nth-child(3) [role=rowheader] { grid-column: 3; padding-right: calc(var(--pad) - var(--out)); font-weight: 700; }
+  /* As far from the other title as the times are from theirs, also on a day without times. */
+  .times [role=row]:nth-child(3) [role=rowheader] { grid-column: 3; padding-left: clamp(32px, 10vw, 72px); padding-right: calc(var(--pad) - var(--out)); font-weight: 700; }
+  /* These share a line and have no room to grow when a phone enlarges the text by itself. */
+  .acts, .times [role=rowheader] { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 }
+/* No room for a button beside the titles: a folded phone, or a page made larger with the fingers. */
+@media screen and (max-width: 315px) { .acts { position: static; } }
 @media (max-width: 600px) and (min-height: 800px) { .hero { --line: 52px; --name: 26px; --begins: 28px; --jamaah: 37px; } }
 @media (max-width: 600px) and (max-height: 700px) { .hero { --line: 40px; --name: 21px; --begins: 23px; --jamaah: 29px; } }
 @media (max-width: 600px) and (max-height: 600px) { .hero { --line: 38px; } }
@@ -567,6 +572,11 @@ p.mnew > b { margin-right: 18px; }
   body { background: #fff; color: #000; }
   .bar nav, #share, .mnav, .months, .mhead #town, .mkey, footer .links { display: none !important; }
   .bar, .mhead { background: none; color: #000; }
+  /* The script has put these where they stand on the screen, which on phones has no columns: the town goes down to the times, and the mark has no place. */
+  #sky, .hero #town { grid-row: 1 / -2; }
+  #sky { bottom: 0; height: auto !important; }
+  .hero #town { top: auto !important; bottom: -1px; }
+  #pillar { display: none; }
   footer, footer b { color: #000; }
   /* A month still fits on one sheet, with the mosque's details, and in colour. Only here: the dark land of the other pages would be printed too, under black text. */
   [data-look] .bar, .mhead { padding: 0; }

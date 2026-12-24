@@ -656,6 +656,24 @@ for (const [width, height] of [[320, 568], [360, 640], [375, 667], [384, 760], [
   });
 }
 
+test("on a phone the titles stand apart on a day without times, and under the button where there is no room beside it", async ({ page }) => {
+  const words = (): Promise<{ left: number; right: number; top: number }[]> => page.locator("#times [role=rowheader]:not(.e)").evaluateAll((titles) => titles.map((e) => {
+    const range = document.createRange();
+    range.selectNodeContents(e);
+    const { left, right, top } = range.getBoundingClientRect();
+    return { left, right, top };
+  }));
+  await page.setViewportSize({ width: 390, height: 664 });
+  await openAt(page, "/?date=2028-02-02", "2027-01-14T01:00:00Z");
+  await expect(page.locator("#when")).toContainText("no times");
+  const [begins, jamaah] = await words();
+  expect(jamaah!.left - begins!.right).toBeGreaterThan(30);
+  // A folded phone.
+  await page.setViewportSize({ width: 280, height: 653 });
+  const back = (await page.getByRole("button", { name: "Back to today" }).boundingBox())!;
+  for (const { top } of await words()) expect(top).toBeGreaterThan(back.y + back.height);
+});
+
 test("on an unfolded phone the names of the rows stand inside the mark when that is on Fajr", async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 844 });
   await openAt(page, "/", "2027-01-14T01:00:00Z");
