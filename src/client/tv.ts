@@ -2,8 +2,8 @@ import { isShowing } from "../shared/below.ts";
 import { whatsNext } from "../shared/day.ts";
 import { changeLines, comingChanges } from "../shared/coming.ts";
 import { longDate, time12 } from "../shared/times.ts";
-import { comingJumuah, headline, hijriText } from "../shared/words.ts";
-import { markedColumn, showHeadline, showTimes } from "./board.ts";
+import { headline, hijriText, jumuahAhead } from "../shared/words.ts";
+import { markedColumn, showHeadline, showJumuah, showTimes } from "./board.ts";
 import { $, setHtml, setText, stillness } from "./dom.ts";
 import { Live } from "./live.ts";
 import { startApp } from "./pwa.ts";
@@ -34,6 +34,7 @@ function show(): void {
   const key = `${ms} ${next?.ahead} ${next?.i} ${next?.kind}`;
   if (key !== drawn.key) {
     showTimes(day, next);
+    if (showJumuah(jumuahAhead(table, ms))) scene.measure();
     setText($("greg"), longDate(ms));
     setText($("hijri"), hijriText(ms, payload.site.hijriShift));
   }
@@ -45,13 +46,11 @@ function show(): void {
   if (reloadWhenIdle && performance.now() > 6e4 && !silent && (!next || next.kind !== "jamaat" || next.at - minutes > 10 || next.ahead > 0)) location.reload();
 }
 
-/* ---------- the line along the bottom ---------- */
+/* ---------- the line along the bottom, on days with something to tell ---------- */
 
 function lines(): string[] {
   const { table, payload } = live, today = live.clock().day;
-  const friday = comingJumuah(table, today);
   return [
-    ...(friday ? [`Jumu’ah ${friday.day.ms === today ? "today" : `on ${longDate(friday.day.ms)}`} at ${time12(friday.time, true)}`] : []),
     ...changeLines(comingChanges(table, today)),
     ...payload.notices.filter((n) => isShowing(n, today)).map((n) => n.tv || n.title),
   ];
@@ -72,7 +71,7 @@ function nextLine(): void {
   setTimeout(() => {
     setText(ticker, line);
     ticker.style.opacity = "1";
-  }, stillness.matches ? 0 : 800);
+  }, stillness.matches || !ticker.textContent ? 0 : 800);
 }
 
 /** Cuts a line that is too long into pieces, which take turns. Each piece of "From Sunday 28 March: …" says the day again. */
@@ -112,8 +111,11 @@ function fitting(line: string, ticker: HTMLElement): string[] {
 /* ---------- the screen itself ---------- */
 
 function layOut(): void {
-  if (innerWidth >= innerHeight) document.documentElement.style.setProperty("--u", `${Math.min(innerWidth / 100, (innerHeight * 1.7778) / 100)}px`);
-  else document.documentElement.style.removeProperty("--u");
+  // An upright screen that is nearly square is too low for the usual sizes.
+  const u = innerWidth >= innerHeight ? Math.min(innerWidth / 100, (innerHeight * 1.7778) / 100) : Math.min(innerWidth * 0.0172, innerHeight * 0.0112);
+  document.documentElement.style.setProperty("--u", `${u}px`);
+  // The buttons stand over the houses, where they hide no times.
+  document.documentElement.style.setProperty("--over-land", `${$("land").offsetHeight + 12}px`);
   scene.measure();
   drawn.when = 0;
   show();
@@ -184,8 +186,12 @@ addEventListener("resize", layOut);
 void document.fonts.ready.then(layOut);
 
 setInterval(show, 1000);
-nextLine();
-setInterval(nextLine, 12_000);
+// The lines are measured, so the first one waits for the font, or goes without it when it can't be fetched.
+const tell = (): void => {
+  nextLine();
+  setInterval(nextLine, 12_000);
+};
+void document.fonts.load('500 20px "Ysabeau Office"').then(tell, tell);
 if (!stillness.matches) scene.animate(4);
 void stayAwake();
 live.follow(5);

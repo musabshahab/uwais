@@ -386,6 +386,8 @@ test("says that something is saved when the page can’t be read again, and catc
     await page.route(STATE, (route) => route.abort());
     await writeAnnouncement(page, title);
     await expect(said).toContainText(`Saved “${title}”. It will show from 5 January ${YEAR}.`);
+    // It says so before it reads everything again. That has to fail first, or there is no button to press.
+    await expect(behind).toBeVisible();
     await page.unroute(STATE);
     await catchUp.click();
     await expect(item).toBeVisible();

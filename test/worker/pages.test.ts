@@ -109,6 +109,11 @@ test("what the office types is shown as text and never run", async () => {
   expect(dataOf(await (await get("/")).text())).toMatchObject({ site: { name: nasty }, notices: [{ title: nasty, body: nasty }] });
 });
 
+test("only the TV has a column of its own for Jumu’ah", async () => {
+  expect(await (await get("/tv")).text()).toContain('class="c hd jumuah"><span>Jumu’ah</span>');
+  expect(await (await get("/")).text()).not.toContain("c hd jumuah");
+});
+
 test.each(["/no-such-page", "/index.html", "/tv.html", "/ramadan.html", "/ramadan/1448", "/404", "/404.html", "/timetable/2027"])("%s is not a page", async (path) => {
   const response = await get(path);
   expect(response.status).toBe(404);

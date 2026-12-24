@@ -106,6 +106,7 @@ export function paletteAt(day: Day, m: Minutes, doorsOpen: boolean): Palette {
   const mark = up
     ? mix(mix(land, stops[3]!, 0.55), mix(land, stops[2]!, 0.38), clamp((height - 8) / 5, 0, 1))
     : mix(land, hex("#ffffff"), 0.14);
+  const jumuah = up ? mix(land, hex("#96693c"), 0.13) : mix(land, hex("#ffdcb0"), 0.09);
   return {
     stops, height, evening, up, land, near,
     css: {
@@ -113,6 +114,7 @@ export function paletteAt(day: Day, m: Minutes, doorsOpen: boolean): Palette {
       "--ink": rgb(ink),
       "--soft": rgb(mix(ink, land, up ? 0.22 : 0.18)),
       "--mark": rgb(mark),
+      "--jumuah": rgb(jumuah),
       "--rule": up ? "#101a3a33" : "#ffffff33",
       "--near": rgb(near),
       "--mid": rgb(mix(near, stops[2]!, 0.42)),
