@@ -118,7 +118,7 @@ export function sheetCells(days: Day[], n: number, fresh: (i: number) => boolean
     const first = fast && FAST[i] ? `<td class="p-fast">${lane("", !before, !after)}<b>${begins}</b></td>` : `<td>${begins}</td>`;
     if (i === SUNRISE) return first;
     const none = day.jamaat[i] == null;
-    return `${first}<td class="p-j${fresh(i) ? " p-new" : ""}">${none ? "" : lane("", before?.jamaat[i] == null, after?.jamaat[i] == null)}<b><span>${text(day.jamaat[i])}</span></b>${isJumuah(day) && i === DHUHR ? "<small>Jumu’ah</small>" : ""}</td>`;
+    return `${first}<td class="p-j${fresh(i) ? " p-new" : ""}">${none ? "" : lane("", before?.jamaat[i] == null, after?.jamaat[i] == null)}<b><span>${text(day.jamaat[i])}</span></b>${!none && i === DHUHR && isJumuah(day) ? "<small>Jumu’ah</small>" : ""}</td>`;
   }).join("<td></td>");
 }
 

@@ -82,6 +82,16 @@ test("Ramadan has a page of its own, which the months lead to and which says wha
   expect(await (await get("/timetable")).text()).toMatch(/<a href="\/ramadan">/);
 });
 
+test("the Ramadan calendar starts on the day that the office has chosen", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime("2027-01-15T12:00:00Z");
+  await save(daysFrom("2027-01-01", 365));
+  const first = async (): Promise<string> => /<td class="hj">(.*?)<\/td>/.exec(await (await get("/ramadan")).text())![1]!;
+  expect(await first()).toContain("Mon 8 Feb");
+  await send("PUT", "/admin/api/site", { ramadan: "2027-02-09" });
+  expect(await first()).toContain("Tue 9 Feb");
+});
+
 test("without times for Ramadan its page says so, and the months don’t lead to it", async () => {
   expect(await (await get("/ramadan")).text()).toContain("There are no times for Ramadan yet.");
   expect(await (await get("/timetable")).text()).not.toContain('href="/ramadan"');

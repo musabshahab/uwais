@@ -9,6 +9,8 @@ import { toMs, type DayTuple } from "../src/shared/times.ts";
 
 /** The days of the seed files. */
 let timetable: DayTuple[] = [];
+/** The first day of Ramadan if the office has chosen one. */
+let firstFast = "";
 
 /** With the times of Ramadan as the mosque has them: Fajr 20 and Maghrib 10 minutes after they begin. */
 const ramadanTimes = (days: DayTuple[]): DayTuple[] =>
@@ -18,7 +20,7 @@ const ramadanTimes = (days: DayTuple[]): DayTuple[] =>
 async function answer(route: Route, changes: (times: { version: number; days?: DayTuple[]; site?: object }) => object | Promise<object>, url?: string): Promise<void> {
   const times = await (await route.fetch(url ? { url } : {})).json();
   // Only a full answer has days in it. The tests of the admin page run at the same time, and one moves Ramadan.
-  if (times.days) Object.assign(times, { days: timetable, site: { ...times.site, ramadan: "" } });
+  if (times.days) Object.assign(times, { days: timetable, site: { ...times.site, ramadan: firstFast } });
   await route.fulfill({ json: { ...times, ...(await changes(times)) } });
 }
 
@@ -26,6 +28,7 @@ async function answer(route: Route, changes: (times: { version: number; days?: D
 // run. So every page and every answer gets the whole timetable, or they would start to fail in the spring of 2027.
 test.beforeEach(async ({ page, request }) => {
   const { days } = (await (await request.get("/admin/api/state")).json()) as { days: DayTuple[] };
+  firstFast = "";
   timetable = days.filter(([date]) => date >= "2026-12-22" && date <= "2027-12-31");
   expect(timetable, "days in the local database: see the top of this file").toHaveLength(375);
   await page.route(/\/api\/times/, (route) => answer(route, () => ({})));
@@ -33,7 +36,7 @@ test.beforeEach(async ({ page, request }) => {
     const response = await route.fetch(), html = await response.text();
     const body = html.replace(/(?<=<script type="application\/json" id="data">).*?(?=<\/script>)/s, (data) => {
       const payload = JSON.parse(data);
-      return JSON.stringify({ ...payload, days: timetable, site: { ...payload.site, ramadan: "" } }).replace(/</g, "\\u003c");
+      return JSON.stringify({ ...payload, days: timetable, site: { ...payload.site, ramadan: firstFast } }).replace(/</g, "\\u003c");
     });
     await route.fulfill({ response, body });
   });
@@ -579,6 +582,35 @@ test("Ramadan has a calendar of its own among the months", async ({ page }) => {
   await expect(page.locator("#greg")).toHaveText("Saturday 20 February");
 });
 
+test("the top of the calendars keeps its sky in a browser that doesn’t know max(), min() and clamp()", async ({ page }) => {
+  await page.route(/\.css/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace(/\b(max|min|clamp)\(/g, "unknown(") });
+  });
+  for (const [path, time, look] of [["/timetable", "2027-02-10T12:00:00Z", "day"], ["/ramadan", "2027-02-10T12:00:00Z", "day"], ["/ramadan", "2027-02-10T20:00:00Z", "night"]] as const) {
+    await openAt(page, path, time);
+    await expect(page.locator("html")).toHaveAttribute("data-look", look);
+    await expect(page.locator(".mhead"), `${path} by ${look}`).toHaveCSS("background-image", /^linear-gradient/);
+  }
+});
+
+test("new times have an outline for someone who has chosen their own colours", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  for (const path of ["/timetable?month=2027-02", "/ramadan"]) {
+    await openAt(page, path, "2027-02-10T12:00:00Z");
+    await expect(page.locator(".mt .new i:not(.vh)").first()).toHaveCSS("outline-style", "solid");
+    await expect(page.locator(".pill").first()).toHaveCSS("outline-style", "solid");
+  }
+});
+
+test("the Ramadan calendar starts on the day that the office has chosen", async ({ page }) => {
+  firstFast = "2027-02-09";
+  await openAt(page, "/ramadan", "2027-01-15T11:00:00Z");
+  await expect(page.locator("#msub")).toHaveText("9 February to 9 March 2027, depending on the moon");
+  await expect(page.locator(".day-row .hj").first()).toHaveText(/^Tue 9 Feb/);
+  await expect(page.locator(".fasting p")).toHaveText("First fast, Tuesday 9 February");
+});
+
 test("a day of Ramadan opens from its date, on a phone and on a computer", async ({ page }) => {
   await openAt(page, "/ramadan", "2027-02-19T12:00:00Z");
   for (const [width, what] of [[1280, ".hj"], [1280, ".d b"], [390, ".d small"]] as const) {
@@ -669,9 +701,9 @@ for (const time of ["2026-12-23T12:00:00Z", "2027-02-28T12:00:00Z", "2027-03-08T
   }
 });
 
-test("the month is light while the sun is up, and dark from Maghrib", async ({ page }) => {
+for (const path of ["/timetable", "/ramadan"]) test(`${path} is light while the sun is up, and dark from Maghrib`, async ({ page }) => {
   // Sunrise is at 8:19 and Maghrib at 4:11.
-  await openAt(page, "/timetable", "2027-01-15T08:18:30Z");
+  await openAt(page, path, "2027-01-15T08:18:30Z");
   const html = page.locator("html"), paper = (): Promise<string> => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   await expect(html).toHaveAttribute("data-look", "night");
   // The server goes by the real time. By day it sends a light page, which then takes a moment to turn dark.
@@ -938,17 +970,25 @@ for (const [name, site] of [
     expect(words).toBeGreaterThan(300);
     expect(wrong).toEqual([]);
     // Nor do words stand on the moons, or outside the lane of their time.
-    const { over, open } = await page.evaluate(() => {
+    const { over, open, lanes, outside } = await page.evaluate(() => {
       const box = (e: Element | Range): DOMRect => e.getBoundingClientRect(), range = document.createRange();
       const words = [...document.querySelectorAll(".p-month, .p-hijri, .p-name")].map((e) => (range.selectNodeContents(e), { text: e.textContent!, ...box(range).toJSON() as DOMRect }));
       const moons = [...document.querySelectorAll(".p-moons circle")].map(box);
-      const rows = [...document.querySelectorAll(".sheet tbody tr:not(.p-eid)")].map((row) => [...row.querySelectorAll(".p-fast .p-l:first-child")].map(box));
+      const rows = [...document.querySelectorAll(".sheet tbody tr:not(.p-eid)")].map((row) => [...row.querySelectorAll(".p-fast .p-l")].map(box));
       return {
+        lanes: rows.map((row) => row.length),
+        outside: [...document.querySelectorAll(".sheet tbody .p-fast")].filter((cell) => {
+          range.selectNodeContents(cell.querySelector("span")!);
+          const lane = cell.querySelector(".p-l"), time = box(range);
+          return !lane || time.left < box(lane).left || time.right > box(lane).right;
+        }).map((cell) => cell.textContent),
         over: words.filter((a) => moons.some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)).map(({ text }) => text),
         open: rows.slice(1).flatMap((row, n) => row.map((lane, i) => lane.top - rows[n]![i]!.bottom)).filter((gap) => gap > 0),
       };
     });
     expect(over).toEqual([]);
+    expect(lanes, "the dark lanes in each row").toEqual(Array(30).fill(2));
+    expect(outside).toEqual([]);
     expect(open).toEqual([]);
   });
 }

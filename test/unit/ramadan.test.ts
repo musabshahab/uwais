@@ -299,6 +299,17 @@ describe("the printed calendar", () => {
     expect(plain(sheet(changed("2027-02-17", { isha_jamaat: null })))).toContain("Some Jama’ah times haven’t been added yet");
     expect(sheet(table, "2026-12-23", { name: "A & B <i>", address: "<b>" })).toContain("A &amp; B &lt;i&gt;");
   });
+
+  test("doesn’t name Jumu’ah on a 30th that is a Friday, as long as its time isn’t known", () => {
+    const winter = (thirtieth: number): Timetable => timetable(Array.from({ length: 60 }, (_, n) => {
+      const date = addDays("2030-12-26", n), friday = isFriday(toMs(date));
+      return { ...rows[0]!, date, jumuah: friday ? 765 : null, ...(date === "2031-01-24" ? { fajr_jamaat: thirtieth } : {}) };
+    }));
+    const last = (on: Timetable): string => plain(bodyRows(sheet(on, "2031-01-10"))[29]!), usual = rows[0]!.fajr_jamaat!;
+    expect(last(winter(usual))).toMatch(/^30 Fri 24 or Eid .*12:45 Jumu’ah/);
+    expect(last(winter(usual + 15))).toMatch(/^30 Fri 24 or Eid /);
+    expect(last(winter(usual + 15))).not.toContain("Jumu’ah");
+  });
 });
 
 test("the row of months has Ramadan after the month it starts in", () => {

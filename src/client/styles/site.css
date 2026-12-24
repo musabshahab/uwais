@@ -313,8 +313,12 @@ p.mnew > b { margin-right: 18px; }
 [data-ramadan][data-look] {
   --fast: #19396f; --fast-friday: #122c58; --fast-ink: #fff; --fast-soft: #c9d9ea; --now-fast: #f7f9fa; --now-fast-ink: #19396f; --now-fast-soft: #3c4869;
   /* The bright part keeps its height, so that it stays under the times when they are set in larger text. */
-  --high: linear-gradient(180deg, #182860 0, #37397c 40%, #7a4a88 calc(100% - max(108px, 9vw)), #d96a69 calc(100% - max(48px, 4.4vw)), #ffab63 100%);
+  --high: linear-gradient(180deg, #182860 0, #37397c 40%, #7a4a88 calc(100% - 108px), #d96a69 calc(100% - 48px), #ffab63 100%);
   --far: #6d4277; --mid: #46305f; --near: #221f4e; --lamp: 1;
+}
+/* A variable has no earlier value to fall back on, so a browser without max() must not see it in one. */
+@supports (width: max(1px, 1px)) {
+  [data-ramadan][data-look] { --high: linear-gradient(180deg, #182860 0, #37397c 40%, #7a4a88 calc(100% - max(108px, 9vw)), #d96a69 calc(100% - max(48px, 4.4vw)), #ffab63 100%); }
 }
 [data-ramadan][data-look=night] {
   --fast: #37599a; --fast-friday: #3f64a8; --fast-soft: #dbe5f8; --now-fast: #19396f; --now-fast-ink: #fff; --now-fast-soft: #c9d9ea;
@@ -332,7 +336,7 @@ p.mnew > b { margin-right: 18px; }
 .fasting dl { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; margin: 8px 0 0; }
 .fasting dl > div { padding: 0 clamp(14px, 2.6vw, 34px); }
 .fasting dt { font-size: 18px; font-weight: 500; line-height: 1.3; white-space: nowrap; }
-.fasting dd { margin: 0; font-size: clamp(44px, 5vw, 62px); font-weight: 300; line-height: 1; letter-spacing: -.02em; font-variant-numeric: lining-nums; white-space: nowrap; }
+.fasting dd { margin: 0; font-size: 44px; font-size: clamp(44px, 5vw, 62px); font-weight: 300; line-height: 1; letter-spacing: -.02em; font-variant-numeric: lining-nums; white-space: nowrap; }
 .fasting small { font-size: .4em; font-weight: 500; letter-spacing: 0; margin-left: .12em; }
 
 /* Above the masjid, which grows with the page. */
