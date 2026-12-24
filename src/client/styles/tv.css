@@ -37,7 +37,7 @@ h1 { font-size: calc(5.8 * var(--u)); font-weight: 400; }
 /* With nothing to tell it takes no room. It keeps its width, which tv.ts needs to cut long lines. */
 .ticker:empty { margin-top: 0; }
 
-.tvbar { position: fixed; left: 0; right: 0; bottom: 45%; text-align: center; z-index: 20; opacity: 0; transition: opacity .4s; }
+.tvbar { position: fixed; left: 0; right: 0; bottom: var(--over-land, 45%); text-align: center; z-index: 20; opacity: 0; transition: opacity .4s; }
 .tvbar button, .tvbar a { display: inline-block; margin: 0 4px; line-height: 44px; padding: 0 18px; border-radius: 22px; background: #0a143cf2; font-weight: 600; font-size: 17px; text-decoration: none; color: #fff; }
 body.show .tvbar, .tvbar:focus-within { opacity: 1; }
 
@@ -48,6 +48,8 @@ body.hush .quiet {
   display: flex; flex-direction: column; justify-content: center; text-align: center; position: fixed; top: 0; right: 0; bottom: 0; left: 0;
   z-index: 10; background: #050819; color: #cdd4f2;
 }
+/* The words are in the middle then, and there are no times to hide. */
+body.hush .tvbar { bottom: 12px; }
 .quiet p { font-size: calc(7 * var(--u)); font-weight: 300; line-height: 1; }
 .quiet p + p { font-size: calc(3 * var(--u)); font-weight: 500; margin-top: calc(2 * var(--u)); }
 

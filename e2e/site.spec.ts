@@ -335,6 +335,20 @@ test("the buttons on the TV hide none of the times", async ({ page }) => {
   }
 });
 
+for (const [width, height] of [[1920, 1080], [1280, 720], [1080, 1920]] as const) {
+  test(`the buttons on a ${width} by ${height} TV don’t cover the words that ask for silence`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    // With a line along the bottom, which moves the buttons up.
+    await openAt(page, "/tv", "2027-01-14T12:45:20Z");
+    await expect(page.locator("#ticker")).toContainText("Asr Jama’ah 2:45 pm");
+    await expect(page.locator(".quiet")).toBeVisible();
+    await page.mouse.move(200, 200);
+    const [button, words] = [(await page.locator("#full").boundingBox())!, (await page.locator(".quiet p").last().boundingBox())!];
+    expect(button.y).toBeGreaterThan(words.y + words.height);
+    expect(button.y + button.height).toBeLessThan(height);
+  });
+}
+
 /** Fajr’s Jama’ah as it is in Ramadan: 20 minutes after Fajr begins, and so at another time every day. */
 const fajrInRamadan = (days: DayTuple[]): DayTuple[] => days.map((day) => (day[0] >= "2027-02-08" && day[0] <= "2027-03-08" ? (day.with(7, day[1] + 20) as DayTuple) : day));
 

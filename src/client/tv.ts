@@ -115,7 +115,7 @@ function layOut(): void {
   const u = innerWidth >= innerHeight ? Math.min(innerWidth / 100, (innerHeight * 1.7778) / 100) : Math.min(innerWidth * 0.0172, innerHeight * 0.0112);
   document.documentElement.style.setProperty("--u", `${u}px`);
   // The buttons stand over the houses, where they hide no times.
-  $("tvbar").style.bottom = `${$("land").offsetHeight + 12}px`;
+  document.documentElement.style.setProperty("--over-land", `${$("land").offsetHeight + 12}px`);
   scene.measure();
   drawn.when = 0;
   show();
