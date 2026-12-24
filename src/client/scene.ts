@@ -1,9 +1,10 @@
 /** The sky over the town. The sun comes up on the left and goes down on the right, on an arc as big as the day is long. */
 
 import type { Day } from "../shared/day.ts";
+import { litMoon } from "../shared/moon.ts";
 import { onArc, sizeOfArc } from "../shared/path.ts";
 import { clamp, colourAt, gradient, hex, mix, paletteAt } from "../shared/sky.ts";
-import { DAY_MS, type Minutes } from "../shared/times.ts";
+import type { Minutes } from "../shared/times.ts";
 import type { Alive } from "./alive.ts";
 import { Clouds, type SkyFrame } from "./clouds.ts";
 import { $ } from "./dom.ts";
@@ -181,9 +182,7 @@ export class Scene {
     svg.style.opacity = String(0.42 + 0.58 * clamp((2 - height) / 7, 0, 1));
     if (ms === this.moonDay) return;
     this.moonDay = ms;
-    const age = ((ms / DAY_MS + 0.5 + 2440587.5 - 2451550.1) / 29.530588853) % 1;
-    const waning = age > 0.5, q = waning ? 1 - age : age, rx = 30 * Math.abs(Math.cos(2 * Math.PI * q));
-    const lit = `<path transform="scale(${waning ? -1 : 1} 1)" d="M0-30A30 30 0 0 1 0 30A${rx} 30 0 0 ${q < 0.25 ? 0 : 1} 0-30Z" fill="#fbf6e6"/>`;
+    const lit = `<path d="${litMoon(ms, 30)}" fill="#fbf6e6"/>`;
     svg.innerHTML = `<clipPath id="clip-moon">${lit}</clipPath>${lit}<g fill="#c9c3b4" opacity=".45" clip-path="url(#clip-moon)"><circle cx="4" cy="-11" r="8"/><circle cx="13" cy="5" r="6"/><circle cx="1" cy="11" r="5"/><circle cx="15" cy="-10" r="4"/></g>`;
   }
 

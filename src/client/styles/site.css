@@ -138,7 +138,7 @@ footer b { color: var(--ink); font-size: 20px; }
 .mnav button { min-width: 44px; background: var(--button); }
 .mnav button:hover { text-decoration: underline; text-underline-offset: 5px; }
 .mnav button:disabled { opacity: .45; cursor: default; }
-.mhead svg:not(#town), .mnew svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.mnav svg, .mnew svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 #mprev, #mnext { display: grid; place-items: center; padding: 0; }
 .months { position: relative; display: flex; gap: 2px; margin: 15px calc(var(--pad) - 12px) 0; padding: 3px; overflow-x: auto; scrollbar-width: none; }
 .months::-webkit-scrollbar { display: none; }
@@ -306,6 +306,91 @@ p.mnew > b { margin-right: 18px; }
   .mnew td { padding-left: 2px; padding-right: 2px; }
 }
 
+/* ---------- Ramadan: the month's page under a sky at Iftar, with lanes of their own for the two times of a fast ---------- */
+
+[data-ramadan][data-look] {
+  --fast: #19396f; --fast-friday: #122c58; --fast-ink: #fff; --fast-soft: #c9d9ea; --now-fast: #f7f9fa; --now-fast-ink: #19396f; --now-fast-soft: #3c4869;
+  /* The bright part keeps its height, so that it stays under the times when they are set in larger text. */
+  --high: linear-gradient(180deg, #182860 0, #37397c 40%, #7a4a88 calc(100% - 108px), #d96a69 calc(100% - 48px), #ffab63 100%);
+  --far: #6d4277; --mid: #46305f; --near: #221f4e; --lamp: 1;
+}
+/* A variable has no earlier value to fall back on, so a browser without max() must not see it in one. */
+@supports (width: max(1px, 1px)) {
+  [data-ramadan][data-look] { --high: linear-gradient(180deg, #182860 0, #37397c 40%, #7a4a88 calc(100% - max(108px, 9vw)), #d96a69 calc(100% - max(48px, 4.4vw)), #ffab63 100%); }
+}
+[data-ramadan][data-look=night] {
+  --fast: #37599a; --fast-friday: #3f64a8; --fast-soft: #dbe5f8; --now-fast: #19396f; --now-fast-ink: #fff; --now-fast-soft: #c9d9ea;
+  --high: linear-gradient(180deg, #070b22 0, #0f1540 42%, #2a2a68 72%, #573f7c 92%, #7d4f78 100%);
+  --far: #33285c; --mid: #1d1b46; --near: #0d1030;
+}
+.months a svg { width: 17px; height: 17px; margin-right: 6px; fill: currentColor; stroke: none; }
+.moons { display: block; width: calc(100% - 2 * var(--pad)); margin: 14px var(--pad) 0; overflow: visible; }
+.moons circle { fill: #fff; fill-opacity: .13; }
+.moons path { fill: #fbf6e6; }
+.moons .gone { opacity: .5; }
+.moons .on circle { fill-opacity: .2; stroke: #fbf6e6; stroke-opacity: .5; stroke-width: 1; }
+.fasting { position: relative; margin: clamp(-84px, -7.4vw, -14px) auto 0; padding: 0 var(--pad); min-height: 128px; text-align: center; }
+.fasting p { font-size: 19px; font-weight: 600; line-height: 1.3; }
+.fasting dl { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; margin: 8px 0 0; }
+.fasting dl > div { padding: 0 clamp(14px, 2.6vw, 34px); }
+.fasting dt { font-size: 18px; font-weight: 500; line-height: 1.3; white-space: nowrap; }
+.fasting dd { margin: 0; font-size: 44px; font-size: clamp(44px, 5vw, 62px); font-weight: 300; line-height: 1; letter-spacing: -.02em; font-variant-numeric: lining-nums; white-space: nowrap; }
+.fasting small { font-size: .4em; font-weight: 500; letter-spacing: 0; margin-left: .12em; }
+
+/* Above the masjid, which grows with the page. */
+[data-ramadan] .mhead { padding-bottom: max(54px, 7.2vw); }
+
+[data-ramadan] .mt em { display: none; }
+/* Where its column is narrow, "Suhoor ends" goes on to the left, where there is room. */
+[data-ramadan] .mt thead small span { display: flex; justify-content: center; white-space: nowrap; }
+@media (max-width: 1160px) { [data-ramadan] .mt thead small span { justify-content: flex-end; padding-right: 5px; } }
+[data-ramadan] .mt .d b { width: 1.35em; font-size: 21px; }
+[data-ramadan] .mt .d i { font-style: normal; font-size: 14px; font-weight: 600; margin-left: 8px; white-space: nowrap; }
+[data-ramadan] .mt tbody .hj { font-size: 18px; }
+@media screen and (min-width: 961px) {
+  /* The date in the next column belongs to the link too, for a pointer and for screen readers. */
+  [data-ramadan] .mt .d { position: relative; }
+  [data-ramadan] .mt .d::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; right: -122px; }
+  [data-ramadan] .mt .d small { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+[data-ramadan] .mt .day-row:not(.now):not(.past) .hj { color: inherit; }
+[data-ramadan] .mbody { padding-top: 22px; }
+.mnote .pill { margin: 0 2px 0 0; }
+.lane.fast { left: 3px; right: 50%; background: var(--fast); }
+.fa .be { color: var(--fast-ink); font-weight: 800; }
+.mt .fr .lane.fast { background: var(--fast-friday); }
+.mt .now .lane.fast { background: var(--now-fast); }
+.mt .now .fa .be { color: var(--now-fast-ink); }
+.eid { margin-top: 18px; }
+@media screen and (max-width: 960px) {
+  html[data-ramadan] { scroll-padding-top: 98px; }
+  [data-ramadan] .mbody { padding-top: 14px; }
+  [data-ramadan] .w-d { width: 16.4vw; width: clamp(58px, 16.4vw, 104px); }
+  .fasting { min-height: 118px; }
+  .fasting p, .fasting dt { font-size: 17px; }
+  .fasting dl { margin-top: 5px; }
+  [data-ramadan] .mt em { display: block; font-style: normal; font-weight: 700; margin-bottom: 3px; }
+  [data-ramadan] .mt thead th { line-height: 1.1; }
+  [data-ramadan] .mt .d b { font-size: 1.25em; width: auto; }
+  [data-ramadan] .mt .d i { margin: 1px 0 -2px; }
+  /* The whole column belongs to the fast here, with the Jama’ah inside it. */
+  .fa .lane:not(.fast) { display: none; }
+  .lane.fast { right: 3px; }
+  /* Never narrower than its times, which are white: not on a very narrow page, and not when a phone enlarges text. */
+  [data-ramadan] .mt .c { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  .mt .lane.fast { left: min(3px, calc(50% - 1.3em)); right: min(3px, calc(50% - 1.3em)); }
+  .mt .fa .be { font-size: 1.06em; color: var(--fast-ink); }
+  .mt .fa .ja { font-weight: 600; color: var(--fast-soft); }
+  .mt .now .fa .be { color: var(--now-fast-ink); }
+  .mt .now .fa .ja { color: var(--now-fast-soft); }
+}
+
+/* On a small phone the line above the times is as wide as the arch of moons. */
+@media screen and (max-width: 480px) { .fasting { margin-top: -.35em; } }
+
+/* Someone who has chosen their own colours doesn’t see the gold. */
+@media (forced-colors: active) { .mt .new i:not(.vh), .pill { outline: 2px solid; } }
+
 /* ---------- page not found ---------- */
 
 .lost { min-height: 80svh; color: #fff; }
@@ -417,4 +502,12 @@ p.mnew > b { margin-right: 18px; }
   .mt tbody .hj { font-size: 9.5pt; }
   .mt thead small { font-size: 8.5pt; }
   .mt .ja small { font-size: 7.5pt; }
+  [data-ramadan][data-look] { --fast: #19396f; --fast-friday: #122c58; }
+  [data-ramadan] .mhead { padding: 0; }
+  .moons, .fasting { display: none; }
+  [data-ramadan] .mbody { padding-top: 2mm; }
+  [data-ramadan] .mt .d b { font-size: 12pt; }
+  [data-ramadan] .mt .d i { font-size: 8.5pt; margin-left: 1.5mm; }
+  [data-ramadan] .mt tbody .hj { font-size: 10pt; }
+  .eid { margin-top: 3mm; }
 }

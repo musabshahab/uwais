@@ -3,7 +3,7 @@ import type { Payload } from "../../src/shared/site.ts";
 import { addDays, formatDay, toDate, toMs, ukClock } from "../../src/shared/times.ts";
 import { daysFrom, get, ORIGIN, save, send, times } from "./visitor.ts";
 
-const PAGES = ["/", "/timetable", "/tv"];
+const PAGES = ["/", "/timetable", "/ramadan", "/tv"];
 const today = toDate(ukClock(Date.now()).day);
 
 /** What the page's own script reads. */
@@ -67,6 +67,36 @@ test("visitors can turn to next year from 1 December on a UK clock, and every pa
   expect(await january()).toEqual(["January 2028", true, true]);
 });
 
+test("Ramadan has a page of its own, which the months lead to and which says what it is when it is shared", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime("2027-01-15T12:00:00Z");
+  await save(daysFrom("2027-01-01", 365));
+  const html = await (await get("/ramadan")).text(), shared = sharedLink(html);
+  expect(shared.title).toMatch(/^Ramadan 14\d\d timetable, UWAIS Foundation$/);
+  expect(shared.description).toMatch(/^The end of Suhoor, Iftar and the Jama’ah times for every day of Ramadan 14\d\d\.$/);
+  expect(shared.url).toBe(`${ORIGIN}/ramadan`);
+  // Before the page’s script runs: some or all of its days, and the way to the months and back.
+  expect(html.match(/<tr class="day-row/g)!.length).toBeGreaterThan(0);
+  expect(html.match(/<a href="\/timetable\?month=/g)!.length).toBeGreaterThan(11);
+  expect(html).toMatch(/<a href="\/ramadan" aria-current="true">/);
+  expect(await (await get("/timetable")).text()).toMatch(/<a href="\/ramadan">/);
+});
+
+test("the Ramadan calendar starts on the day that the office has chosen", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime("2027-01-15T12:00:00Z");
+  await save(daysFrom("2027-01-01", 365));
+  const first = async (): Promise<string> => /<td class="hj">(.*?)<\/td>/.exec(await (await get("/ramadan")).text())![1]!;
+  expect(await first()).toContain("Mon 8 Feb");
+  await send("PUT", "/admin/api/site", { ramadan: "2027-02-09" });
+  expect(await first()).toContain("Tue 9 Feb");
+});
+
+test("without times for Ramadan its page says so, and the months don’t lead to it", async () => {
+  expect(await (await get("/ramadan")).text()).toContain("There are no times for Ramadan yet.");
+  expect(await (await get("/timetable")).text()).not.toContain('href="/ramadan"');
+});
+
 test("what the office types is shown as text and never run", async () => {
   const nasty = `</script><img src=x onerror="alert(1)">'&`;
   await send("PUT", "/admin/api/site", { name: nasty, address: nasty, phone: nasty, email: nasty });
@@ -79,7 +109,7 @@ test("what the office types is shown as text and never run", async () => {
   expect(dataOf(await (await get("/")).text())).toMatchObject({ site: { name: nasty }, notices: [{ title: nasty, body: nasty }] });
 });
 
-test.each(["/no-such-page", "/index.html", "/tv.html", "/404", "/404.html", "/timetable/2027"])("%s is not a page", async (path) => {
+test.each(["/no-such-page", "/index.html", "/tv.html", "/ramadan.html", "/ramadan/1448", "/404", "/404.html", "/timetable/2027"])("%s is not a page", async (path) => {
   const response = await get(path);
   expect(response.status).toBe(404);
   expect(await response.text()).toContain("There’s nothing here");

@@ -15,7 +15,7 @@ declare const __FILES__: string[];
 
 const STORE = `site-${__BUILD__}`;
 const FILES = __FILES__;
-const PAGES = ["/", "/timetable", "/tv"];
+const PAGES = ["/", "/timetable", "/ramadan", "/tv"];
 const TIMES = "/api/times";
 
 /** The longest anyone waits for the network, in milliseconds, before they get the stored copy. */

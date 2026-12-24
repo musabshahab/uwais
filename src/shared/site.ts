@@ -8,6 +8,8 @@ export interface Site {
   email: string;
   /** Days to move the Hijri date by, for when the moon is sighted earlier or later. */
   hijriShift: number;
+  /** The first day of Ramadan, yyyy-mm-dd, when the moon decided on another than calculated, or else empty. */
+  ramadan: string;
   /** Minutes the TV asks for silence once a jamaat, or Jumu’ah, starts. */
   quiet: number;
 }
@@ -18,6 +20,7 @@ export const DEFAULT_SITE: Site = {
   phone: "",
   email: "",
   hijriShift: 0,
+  ramadan: "",
   quiet: 2,
 };
 

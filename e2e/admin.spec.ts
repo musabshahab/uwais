@@ -601,6 +601,31 @@ test("changes the mosque details and puts them back", async ({ page }) => {
   }
 });
 
+test("the office chooses the first day of Ramadan", async ({ page, request, baseURL }) => {
+  const days = page.getByRole("group", { name: /^On which day does Ramadan \d+ start\?$/ }).getByRole("radio");
+  const set = (ramadan: string) => request.put("/admin/api/site", { headers: { origin: baseURL! }, data: { ramadan } });
+  const { site } = (await (await request.get("/admin/api/state")).json()) as { site: { ramadan: string } };
+  // The form asks about the Ramadan that is on or comes next, on any date on which this test runs.
+  await page.clock.setFixedTime("2027-01-15T12:00:00Z");
+  try {
+    await set("");
+    await open(page, "#details");
+    await expect(days).toHaveCount(3);
+    for (const [n, says, day] of [[2, "Tuesday 9 February one day later", "2027-02-09"], [0, "Sunday 7 February one day earlier", "2027-02-07"], [1, "Monday 8 February as calculated", ""]] as const) {
+      await expect(days.nth(n)).toHaveAccessibleName(says);
+      await days.nth(n).check();
+      const sent = page.waitForRequest("**/admin/api/site");
+      await page.getByRole("button", { name: "Save the details" }).click();
+      expect((await sent).postDataJSON()).toEqual({ ramadan: day });
+      await expect(page.locator("#details-note")).toContainText("Saved.");
+      await page.reload();
+      await expect(days.nth(n)).toBeChecked();
+    }
+  } finally {
+    await set(site.ramadan);
+  }
+});
+
 test("saving one detail leaves the others as someone else has just saved them", async ({ page, request, baseURL }) => {
   const headers = { origin: baseURL! }, { site } = (await (await request.get("/admin/api/state")).json()) as { site: { phone: string; address: string } };
   const elsewhere = (phone: string) => request.put("/admin/api/site", { headers, data: { phone } });

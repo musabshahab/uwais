@@ -1,6 +1,8 @@
-import { addMonths, monthBody, monthHead, monthKey, monthLinks, monthLook, monthOf, monthPath, pickMonth } from "../shared/month.ts";
+import { addMonths, monthBody, monthHead, monthKey, monthLinks, monthOf, monthPath, pickMonth } from "../shared/month.ts";
+import { ramadanOf } from "../shared/ramadan.ts";
 import { toMs } from "../shared/times.ts";
-import { $, setHtml, setText, stillness } from "./dom.ts";
+import { light, scrollToToday, showMonths } from "./calendar.ts";
+import { $, setHtml, setText } from "./dom.ts";
 import { Live } from "./live.ts";
 import { paper } from "./paper.ts";
 import { startApp } from "./pwa.ts";
@@ -34,11 +36,7 @@ function show(): void {
   $<HTMLButtonElement>("mprev").disabled = table.empty || month <= monthOf(table.first);
   $<HTMLButtonElement>("mnext").disabled = table.empty || month >= monthOf(table.end(today));
 
-  const months = $("months");
-  setHtml(months, monthLinks(table, month, today));
-  const on = months.querySelector<HTMLElement>("[aria-current]");
-  // The row of months is wider than a phone.
-  if (on) months.scrollLeft = on.offsetLeft - (months.clientWidth - on.offsetWidth) / 2;
+  showMonths(monthLinks(table, month, today, ramadanOf(table, today, live.payload.site.ramadan)?.start ?? null));
 }
 
 function turn(ms: number): void {
@@ -60,25 +58,19 @@ $("months").onclick = (e) => {
 };
 $("mtoday").onclick = () => {
   if (month !== monthOf(today)) turn(today);
-  document.getElementById("today-row")?.scrollIntoView({ block: "center", behavior: stillness.matches ? "auto" : "smooth" });
+  scrollToToday();
 };
 $("mprint").onclick = () => print();
 addEventListener("popstate", show);
 
-/** Light while the sun is up, dark while it is down. */
-function light(): void {
-  const { day, minutes } = live.clock(), look = monthLook(live.table.day(day), minutes), root = document.documentElement.dataset;
-  if (root.look !== look) root.look = look;
-}
-
 $("town").innerHTML = town();
 // The page may be a stored copy written for another month, so it is written again here.
-light();
+light(live);
 show();
 
 // It may also stay open for days, or learn from the server that this device's date is wrong.
 setInterval(() => {
-  light();
+  light(live);
   if (live.clock().day !== today) show();
 }, 1000);
 live.follow(10);

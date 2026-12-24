@@ -2,6 +2,7 @@ import { Timetable, whatsNext, type Day, type Next } from "../shared/day.ts";
 import { belowTheSky } from "../shared/below.ts";
 import { escape } from "../shared/html.ts";
 import { monthBody, monthHead, monthLinks, monthLook, monthPath, pickMonth } from "../shared/month.ts";
+import { fastText, moonArch, nextFast, ramadanBody, ramadanHead, ramadanOf } from "../shared/ramadan.ts";
 import { gradient, paletteAt } from "../shared/sky.ts";
 import type { Payload, Site } from "../shared/site.ts";
 import { isRealDate, longDate, time12, toMs, ukClock } from "../shared/times.ts";
@@ -163,20 +164,42 @@ export async function todayPage(c: C): Promise<Response> {
 
 const ARROW = (d: string): string => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 
+/** The sky on top of a month: its name, its buttons and the way to every other month. */
+const monthTop = (site: Site, title: string, note: string, buttons: string, links: string, below = ""): string =>
+  `<div class="mhead"><svg id="town" aria-hidden="true" viewBox="0 20 2200 140" preserveAspectRatio="xMidYMax slice"></svg>${bar(site, "/timetable")}
+<div class="mtitle"><div><h1 id="mname">${title}</h1><p id="msub">${note}</p></div>
+<div class="mnav">${buttons}<button type="button" id="mprint">Print</button></div></div>
+<nav class="months" id="months" aria-label="Months">${links}</nav>${below}</div>`;
+
 export async function timetablePage(c: C): Promise<Response> {
   const payload = await readPayload(c.env.DB), table = new Timetable(payload), clock = ukClock(Date.now());
   const month = pickMonth(table, c.req.query("month") ?? null, clock.day), shift = payload.site.hijriShift;
   const { title, note } = monthHead(table, month, shift);
+  const buttons = `<button type="button" id="mprev" aria-label="Previous month">${ARROW("M15 5l-7 7 7 7")}</button><button type="button" id="mnext" aria-label="Next month">${ARROW("M9 5l7 7-7 7")}</button><button type="button" id="mtoday">Go to today</button>`;
   return send(c, "/timetable", {
     title: `${title} timetable, ${payload.site.name}`,
     description: `Beginning and Jama’ah times for every day of ${title}.`,
     path: monthPath(month, clock.day),
     look: monthLook(table.day(clock.day), clock.minutes),
-    main: `<div class="mhead"><svg id="town" aria-hidden="true" viewBox="0 20 2200 140" preserveAspectRatio="xMidYMax slice"></svg>${bar(payload.site, "/timetable")}
-<div class="mtitle"><div><h1 id="mname">${title}</h1><p id="msub">${note}</p></div>
-<div class="mnav"><button type="button" id="mprev" aria-label="Previous month">${ARROW("M15 5l-7 7 7 7")}</button><button type="button" id="mnext" aria-label="Next month">${ARROW("M9 5l7 7-7 7")}</button><button type="button" id="mtoday">Go to today</button><button type="button" id="mprint">Print</button></div></div>
-<nav class="months" id="months" aria-label="Months">${monthLinks(table, month, clock.day)}</nav></div>
+    main: `${monthTop(payload.site, title, note, buttons, monthLinks(table, month, clock.day, ramadanOf(table, clock.day, payload.site.ramadan)?.start ?? null))}
 <div class="mbody" id="mbody">${monthBody(table, month, clock.day, shift)}</div>`,
+    footer: foot(payload.site),
+    data: payload,
+  });
+}
+
+/* ---------- Ramadan ---------- */
+
+export async function ramadanPage(c: C): Promise<Response> {
+  const payload = await readPayload(c.env.DB), table = new Timetable(payload), { day: today, minutes } = ukClock(Date.now());
+  const ramadan = ramadanOf(table, today, payload.site.ramadan), next = ramadan && nextFast(ramadan, today, minutes), { title, note } = ramadanHead(ramadan, today);
+  return send(c, "/ramadan", {
+    title: `${title} timetable, ${payload.site.name}`,
+    description: `The end of Suhoor, Iftar and the Jama’ah times for every day of ${title}.`,
+    look: monthLook(table.day(today), minutes),
+    main: `${monthTop(payload.site, title, note, `<button type="button" id="mtoday" hidden>Go to today</button>`, monthLinks(table, "ramadan", today, ramadan?.start ?? null),
+      `<svg class="moons" id="moons" aria-hidden="true" viewBox="0 0 1120 160">${ramadan ? moonArch(ramadan, next?.fast.n ?? null) : ""}</svg><div class="fasting" id="fasting">${fastText(next)}</div>`)}
+<div class="mbody" id="mbody">${ramadanBody(table, ramadan, today)}</div>`,
     footer: foot(payload.site),
     data: payload,
   });

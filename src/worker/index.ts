@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { LivePayload } from "../shared/site.ts";
 import { admin } from "./admin.ts";
 import { readPayload } from "./db.ts";
-import { notFoundPage, timetablePage, todayPage, tvPage } from "./pages.ts";
+import { notFoundPage, ramadanPage, timetablePage, todayPage, tvPage } from "./pages.ts";
 
 const app = new Hono<{ Bindings: Env }>({ strict: false });
 
@@ -29,6 +29,7 @@ app.use("*", async (c, next) => {
 
 app.get("/", todayPage);
 app.get("/timetable", timetablePage);
+app.get("/ramadan", ramadanPage);
 app.get("/tv", tvPage);
 
 /** The same data as in the page. `?have=` lets an open page ask "anything new?" and get a tiny answer. */
