@@ -633,25 +633,26 @@ for (const [width, height] of [[320, 568], [360, 640], [375, 667], [384, 760], [
         const mark = document.getElementById("pillar")!.getBoundingClientRect(), town = document.querySelector("#town")!.getBoundingClientRect();
         const lines = [0, 1, 2, 3, 4, 5].map((i) => {
           const [name, begins, jamaah] = ["hd", "be", "ja"].map((kind) => box(cell(kind, i))) as [DOMRect, DOMRect, DOMRect];
-          return { top: cell("hd", i).getBoundingClientRect().top, left: name.left, gaps: [begins.left - name.right, ...(i === 1 ? [] : [jamaah.left - begins.right])], ends: [begins.right, ...(i === 1 ? [] : [jamaah.right])] };
+          const { top, bottom } = cell("hd", i).getBoundingClientRect();
+          return { top, bottom, left: name.left, gaps: [begins.left - name.right, ...(i === 1 ? [] : [jamaah.left - begins.right])], ends: [begins.right, ...(i === 1 ? [] : [jamaah.right])] };
         });
         const words = [...document.querySelectorAll("#times .on")].map(box);
         return {
-          lines, wide: innerWidth, sky: town.top - lines[5]!.top,
+          lines, wide: innerWidth, sky: town.top - lines[5]!.bottom,
           titles: [...document.querySelectorAll("#times [role=rowheader]:not(.e)")].map((e) => box(e).right),
           around: Math.min(...words.flatMap((r) => [r.left - mark.left, mark.right - r.right, r.top - mark.top + 3, mark.bottom - r.bottom + 3])),
           whenLines: Math.round(document.getElementById("when")!.getBoundingClientRect().height / parseFloat(getComputedStyle(document.getElementById("when")!).lineHeight)),
           below: document.querySelector('#times .ja[data-i="5"]')!.getBoundingClientRect().bottom - innerHeight,
         };
       });
-      expect(seen.lines.map(({ top }) => top), "one under the other").toEqual(seen.lines.map(({ top }) => top).sort((a, b) => a - b));
+      seen.lines.slice(1).forEach(({ top }, i) => expect(top, "one under the other").toBeGreaterThan(seen.lines[i]!.bottom - 1));
       expect(Math.min(...seen.lines.flatMap(({ gaps }) => gaps)), "between a name and its times").toBeGreaterThan(12);
       for (const { ends } of seen.lines) ends.forEach((end, k) => expect(Math.abs(end - seen.titles[k]!), "under their titles").toBeLessThan(2));
       expect(Math.min(...seen.lines.map(({ left }) => left)), "clear of the edge").toBeGreaterThan(14);
       expect(seen.around, "inside the mark").toBeGreaterThan(0);
       expect(seen.below, "all on the first screen").toBeLessThanOrEqual(0);
       expect(seen.whenLines, "the line under the countdown").toBe(1);
-      expect(seen.sky, "sky under the last line").toBeGreaterThan(40);
+      expect(seen.sky, "sky under the last line").toBeGreaterThan(8);
     }
   });
 }
