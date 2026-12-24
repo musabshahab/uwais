@@ -520,7 +520,7 @@ p.mnew > b { margin-right: 18px; }
   /* Keeps the sky as dark behind the last times as it is behind the countdown. It begins far up, where nobody sees it begin, and ends above the sun. */
   .land::before {
     content: ""; position: absolute; left: 0; right: 0; top: -270px; bottom: -28px; pointer-events: none;
-    background: linear-gradient(#0a143c00, #0a143c3a calc(100% - 50px), #0a143c2e calc(100% - 36px), #0a143c0d calc(100% - 14px), #0a143c00);
+    background: linear-gradient(#0a143c00, #0a143c4d calc(100% - 50px), #0a143c42 calc(100% - 34px), #0a143c14 calc(100% - 13px), #0a143c00);
   }
   #pillar { background: #ffffff24; border-radius: 14px; }
 
