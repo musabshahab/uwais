@@ -146,6 +146,17 @@ for (const [name, path, viewport] of [
   });
 }
 
+test("the sun keeps its size on another day, in a low window too", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 500 });
+  await openAt(page, "/", "2027-06-21T11:00:00Z");
+  const size = async (): Promise<number> => (await page.locator("#disc").boundingBox())!.width, before = await size();
+  await page.getByRole("button", { name: "Day after" }).click();
+  await expect(page.getByRole("button", { name: "Back to today" })).toBeVisible();
+  // The page measures itself again once the button is there.
+  await page.waitForTimeout(500);
+  expect(await size()).toBeCloseTo(before, 1);
+});
+
 for (const [name, path, viewport] of [
   ["on a computer", "/", { width: 1440, height: 860 }],
   ["on a phone", "/", { width: 390, height: 844 }],

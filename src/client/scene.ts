@@ -73,9 +73,9 @@ export class Scene {
     const townHeight = hero.width < 900 ? 88 : (hero.width * 160) / 2200;
     const text = Math.max(next.bottom, backBottom, dayBottom) - hero.top;
     const wide = tv && hero.width > hero.height, usual = SUN * (wide ? Math.min(hero.width, hero.height * 1.78) / 1400 : tv ? hero.width / 800 : small ? 0.86 : 1);
-    // On an upright screen that is nearly square there is little sky under the words, and the sun is smaller so that it fits there:
+    // On an upright TV that is nearly square there is little sky under the words, and the sun is smaller so that it fits there:
     // from a radius below the hills it goes up by at least 1.7, and its middle stays 1.5 away from the words. See draw().
-    const sun = Math.max(12, Math.min(usual, (h - text - townHeight * 0.6) / 2.2));
+    const sun = tv ? Math.max(12, Math.min(usual, (h - text - townHeight * 0.6) / 2.2)) : usual;
     this.shape = {
       w: hero.width,
       h,
