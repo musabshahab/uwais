@@ -1,9 +1,8 @@
-/** The sky over the town. The sun stands exactly over each prayer's column at its time, and comes up and goes down behind the town. */
+/** The sky over the town. The sun comes up on the left and goes down on the right, on an arc as big as the day is long. */
 
-import { COLUMNS, type Day } from "../shared/day.ts";
-import { Warp } from "../shared/path.ts";
+import type { Day } from "../shared/day.ts";
+import { onArc, sizeOfArc } from "../shared/path.ts";
 import { clamp, colourAt, gradient, hex, mix, paletteAt } from "../shared/sky.ts";
-import { HORIZON } from "../shared/sun.ts";
 import { DAY_MS, type Minutes } from "../shared/times.ts";
 import type { Alive } from "./alive.ts";
 import { Clouds, type SkyFrame } from "./clouds.ts";
@@ -14,16 +13,12 @@ interface Shape {
   w: number;
   /** Height of the sky, down to the land. */
   h: number;
-  /** Centre of each column. */
-  cx: number[];
   /** How far down the words reach, as a share of the sky. The sky stays dark behind them. */
   words: number;
   /** How high the town stands, to the tip of the minaret. */
   town: number;
   /** Half the width of the sun. */
   sun: number;
-  /** Where the middle of the sun is as it rises and as it sets, with its upper edge just at the top of the hills. */
-  horizon: [rising: number, setting: number];
   /** The highest its middle may go and still be clear of the words. */
   top: number;
 }
@@ -31,8 +26,6 @@ interface Shape {
 export interface Frame {
   day: Day;
   minutes: Minutes;
-  /** The minute of its way across the page the sun is at, or null while it is gone for the night. */
-  sun: Minutes | null;
   /** The column to mark, or null for none. */
   column: number | null;
   /** The masjid's lights are brighter while people are coming to a jamaat. */
@@ -73,22 +66,14 @@ export class Scene {
     const dayBottom = small ? -Infinity : day.bottom - (tv ? 0 : 40), backBottom = back?.height ? back.bottom : -Infinity;
     const townHeight = hero.width < 900 ? 88 : (hero.width * 160) / 2200;
     const text = Math.max(next.bottom, backBottom, dayBottom) - hero.top;
-    const cx = COLUMNS.map((i) => {
-      const r = column("hd", i).getBoundingClientRect();
-      return r.left + r.width / 2 - hero.left;
-    });
-    const wide = tv && hero.width > hero.height, sun = SUN * (wide ? Math.min(hero.width, hero.height * 1.78) / 1200 : tv ? hero.width / 800 : small ? 0.86 : 1);
-    const edge = (i: number): number => h - hillsAt(cx[i]!, hero.width, townHeight) + sun;
+    const wide = tv && hero.width > hero.height, sun = SUN * (wide ? Math.min(hero.width, hero.height * 1.78) / 1400 : tv ? hero.width / 800 : small ? 0.86 : 1);
     this.shape = {
       w: hero.width,
       h,
-      cx,
       words: clamp(text / h, 0.4, 0.86),
       town: townHeight,
       sun,
-      horizon: [edge(1), edge(4)],
-      // On a wide TV the words stand to either side, and there is room for a little more of it between them.
-      top: text + sun * (wide ? 0.4 : 1.5),
+      top: text + sun * 1.5,
     };
     $("sky").style.height = `${h}px`;
     $("town").style.height = `${townHeight}px`;
@@ -125,7 +110,7 @@ export class Scene {
     }
   }
 
-  draw({ day, minutes: m, sun: along, column: on, doorsOpen }: Frame): void {
+  draw({ day, minutes: m, column: on, doorsOpen }: Frame): void {
     const root = document.documentElement.style, p = paletteAt(day, m, doorsOpen);
     for (const name of Object.keys(p.css)) root.setProperty(name, p.css[name]!);
     root.colorScheme = p.up ? "light" : "dark";
@@ -135,13 +120,15 @@ export class Scene {
     this.moon(day.ms, p.height);
 
     /* the sun */
-    const phone = s.w < 700, warp = new Warp(day, s.cx, s.w, phone ? 18 : 28), height = p.height;
-    // It climbs quickly from the horizon and then ever more slowly, so that a high summer sun stays below the words too.
-    const sx = warp.x(along ?? m), [rising, setting] = s.horizon, across = clamp((sx - s.cx[1]!) / (s.cx[4]! - s.cx[1]!), 0, 1);
-    const from = rising + (setting - rising) * across, sy = from - Math.max(s.sun * 1.7, from - s.top) * Math.tanh(0.08 * (height - HORIZON));
+    const { across, up } = onArc(day, m), size = sizeOfArc(day), height = p.height, between = (a: number, b: number, t: number): number => a + (b - a) * t;
+    // In winter the sun comes up a little further in and stays low. In summer it goes from near one edge to near the other, up to the words.
+    const inset = Math.max(s.sun * 1.3, s.w * between(0.13, 0.065, size)), sx = between(inset, s.w - inset, across);
+    // At sunrise and at Maghrib its upper edge is just at the top of the hills.
+    const [rising, setting] = [inset, s.w - inset].map((x) => s.h - hillsAt(x, s.w, s.town) + s.sun) as [number, number], from = between(rising, setting, across);
+    const sy = from - Math.max(s.sun * 1.7, from - s.top) * between(0.5, 1, size) * up;
     const disc = $("disc").style;
     disc.transform = `translate(${sx}px,${Math.min(sy, s.h + s.sun * 2)}px) scale(${s.sun / SUN})`;
-    disc.opacity = along != null && height > -5 ? "1" : "0";
+    disc.opacity = height > -5 ? "1" : "0";
 
     /* the sky behind it all */
     const f = s.words, evening = p.evening;
