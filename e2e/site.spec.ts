@@ -76,8 +76,16 @@ test("the TV counts Maghrib to its Athan, then to its Jama’ah, then asks for s
   expect(await words(page)).toMatch(/^Isha Jama’ah in /);
 });
 
-/** How much of the sun can be seen above the hills, from 0 to 1, and the place of its middle, from 0 at the left and the top of the sky to 1. */
-const sunAt = (page: Page): Promise<{ shows: number; x: number; y: number }> => page.evaluate(() => {
+interface Sun {
+  /** How much of it can be seen above the hills, from 0 to 1. */
+  shows: number;
+  /** The place of its middle, from 0 at the left and the top of the sky to 1. */
+  x: number;
+  y: number;
+  /** How many pixels its edge is away from the nearest words. */
+  clear: number;
+}
+const sunAt = (page: Page): Promise<Sun> => page.evaluate(() => {
   const sun = document.getElementById("disc")!.getBoundingClientRect(), sky = document.getElementById("sky")!.getBoundingClientRect();
   const hills = document.querySelector<SVGGeometryElement>("#town .t-far")!, turn = hills.getScreenCTM()!.inverse(), steps = 200;
   let shows = 0;
@@ -87,8 +95,45 @@ const sunAt = (page: Page): Promise<{ shows: number; x: number; y: number }> => 
   }
   // Out of sight at night, wherever it stands.
   const light = Number(getComputedStyle(document.getElementById("disc")!).opacity);
-  return { shows: (shows / steps) * light, x: (sun.left + sun.width / 2 - sky.left) / sky.width, y: (sun.top + sun.height / 2 - sky.top) / sky.height };
+  const x = sun.left + sun.width / 2, y = sun.top + sun.height / 2, range = document.createRange();
+  const gaps = Array.from(document.querySelectorAll("h1 span, #when, .day p, .clock, #moon, .step button"), (el) => {
+    range.selectNodeContents(el);
+    const r = (el.matches("p, span") ? range : el).getBoundingClientRect();
+    return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)) - sun.width / 2;
+  });
+  return { shows: (shows / steps) * light, x: (x - sky.left) / sky.width, y: (y - sky.top) / sky.height, clear: Math.min(...gaps) };
 });
+
+/** Opens a page whose time can jump on, and gives the sun after each jump. */
+async function openToJump(page: Page, path: string, time: string): Promise<(time: string) => Promise<Sun>> {
+  await openAt(page, path, time);
+  // The page asks for the time after every jump. An answer that comes after the next one would set its clock back.
+  await page.route("**/api/times*", (route) => route.abort());
+  return async (next) => {
+    await page.clock.setSystemTime(next);
+    await page.clock.runFor(1000);
+    return sunAt(page);
+  };
+}
+
+for (const [name, path, viewport] of [
+  ["on a computer", "/", { width: 1440, height: 860 }],
+  ["on a phone", "/", { width: 390, height: 844 }],
+  ["on the TV", "/tv", { width: 1920, height: 1080 }],
+  ["on an upright TV", "/tv", { width: 1080, height: 1920 }],
+  ["on an upright TV that is nearly square", "/tv", { width: 1024, height: 1280 }],
+] as const) {
+  test(`the sun never touches the words, ${name}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const at = await openToJump(page, path, "2027-06-21T03:50:00Z");
+    // The longest day, when it goes up the furthest: every hour from 5 am to 9 pm.
+    for (let hour = 4; hour <= 20; hour++) {
+      const sun = await at(new Date(Date.UTC(2027, 5, 21, hour)).toISOString());
+      expect(sun.shows, `at ${hour + 1}:00`).toBeGreaterThan(0.1);
+      expect(sun.clear, `at ${hour + 1}:00`).toBeGreaterThan(5);
+    }
+  });
+}
 
 for (const [name, path, viewport] of [
   ["on a computer", "/", { width: 1440, height: 860 }],
@@ -97,14 +142,7 @@ for (const [name, path, viewport] of [
 ] as const) {
   test(`the sun comes up on the left at sunrise and is gone on the right at Maghrib, on a bigger arc in summer, ${name}`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await openAt(page, path, "2026-12-24T08:20:00Z");
-    // The page asks for the time after every jump. An answer that comes after the next one would set its clock back.
-    await page.route("**/api/times*", (route) => route.abort());
-    const at = async (time: string) => {
-      await page.clock.setSystemTime(time);
-      await page.clock.runFor(1000);
-      return sunAt(page);
-    };
+    const at = await openToJump(page, path, "2026-12-24T08:20:00Z");
     const tops: number[] = [], starts: number[] = [];
     for (const [rise, noon, set] of [["2026-12-24T08:27:00Z", "2026-12-24T12:05:00Z", "2026-12-24T15:43:00Z"], ["2027-06-21T03:24:00Z", "2027-06-21T12:07:30Z", "2027-06-21T20:51:00Z"]] as const) {
       const from = (time: string, minutes: number): string => new Date(Date.parse(time) + minutes * 6e4).toISOString();
@@ -129,17 +167,26 @@ for (const [name, path, viewport] of [
   });
 }
 
-for (const [name, path] of [["the home page", "/"], ["the TV", "/tv"]] as const) {
+for (const [name, path, change] of [
+  ["the home page", "/", async (page: Page) => {
+    await page.getByRole("button", { name: "Day after" }).click();
+    await expect(page.getByRole("button", { name: "Back to today" })).toBeVisible();
+  }],
+  ["the TV", "/tv", async (page: Page) => {
+    await page.clock.fastForward("00:10:00");
+    await expect.poll(() => words(page)).toMatch(/^Fajr Jama’ah in /);
+  }],
+] as const) {
   test(`no star stands behind the words on ${name}, also when these change`, async ({ page }) => {
     /** The stars' brightest point in the whole sky, and behind the words, from 0 to 255. */
     const stars = () => page.evaluate(() => {
       const canvas = document.querySelector<HTMLCanvasElement>("#stars")!, box = canvas.getBoundingClientRect(), ratio = canvas.width / box.width;
       const brightest = (x: number, y: number, w: number, h: number): number =>
         canvas.getContext("2d")!.getImageData(x, y, Math.max(1, w), Math.max(1, h)).data.reduce((most, value, i) => (i % 4 === 3 ? Math.max(most, value) : most), 0);
-      const words = Array.from(document.querySelectorAll("h1 span, #when"), (el) => {
+      const words = Array.from(document.querySelectorAll("h1 span, #when, #back:not([hidden])"), (el) => {
         const range = document.createRange();
         range.selectNodeContents(el);
-        const r = range.getBoundingClientRect();
+        const r = (el.id === "back" ? el : range).getBoundingClientRect();
         return brightest((r.left - box.left) * ratio, (r.top - box.top) * ratio, r.width * ratio, r.height * ratio);
       });
       return { sky: brightest(0, 0, canvas.width, canvas.height), words: Math.max(...words) };
@@ -149,8 +196,7 @@ for (const [name, path] of [["the home page", "/"], ["the TV", "/tv"]] as const)
     const isha = await stars();
     expect(isha.sky).toBeGreaterThan(100);
     expect(isha.words).toBe(0);
-    await page.clock.fastForward("00:10:00");
-    await expect.poll(() => words(page)).toMatch(/^Fajr Jama’ah in /);
+    await change(page);
     await expect.poll(async () => (await stars()).words).toBe(0);
   });
 }

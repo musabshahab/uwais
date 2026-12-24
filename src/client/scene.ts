@@ -71,7 +71,10 @@ export class Scene {
     const dayBottom = small ? -Infinity : day.bottom - (tv ? 0 : 40), backBottom = back?.height ? back.bottom : -Infinity;
     const townHeight = hero.width < 900 ? 88 : (hero.width * 160) / 2200;
     const text = Math.max(next.bottom, backBottom, dayBottom) - hero.top;
-    const wide = tv && hero.width > hero.height, sun = SUN * (wide ? Math.min(hero.width, hero.height * 1.78) / 1400 : tv ? hero.width / 800 : small ? 0.86 : 1);
+    const wide = tv && hero.width > hero.height, usual = SUN * (wide ? Math.min(hero.width, hero.height * 1.78) / 1400 : tv ? hero.width / 800 : small ? 0.86 : 1);
+    // On an upright screen that is nearly square there is little sky under the words, and the sun is smaller so that it fits there:
+    // from a radius below the hills it goes up by at least 1.7, and its middle stays 1.5 away from the words. See draw().
+    const sun = Math.max(12, Math.min(usual, (h - text - townHeight * 0.6) / 2.2));
     this.shape = {
       w: hero.width,
       h,
@@ -86,16 +89,16 @@ export class Scene {
     this.starsKey = this.pillarKey = "";
   }
 
-  /** Where the words over the sky are, as left, right, top and bottom of every line. */
+  /** Where the words over the sky are, as left, right, top and bottom of every line. Hidden ones are nowhere. */
   private wordsAt(): Lines {
     const hero = document.querySelector(".hero")!.getBoundingClientRect(), range = document.createRange();
-    return Array.from(document.querySelectorAll(".bar a, .clock, h1 span, #when, .day p, #moon, .step button"), (el) => {
+    return Array.from(document.querySelectorAll(".bar a, .clock, h1 span, #when, #back, .day p, #moon, .step button"), (el) => {
       range.selectNodeContents(el);
       const r = (el.matches("p, span") ? range : el).getBoundingClientRect(), left = r.left - hero.left, right = r.right - hero.left;
       // The countdown gets shorter and longer all day, so it has the room of its longest line.
       const wide = el.id === "until" ? r.height * 6.2 : 0, toRight = wide > 0 && getComputedStyle(el).textAlign === "right";
       return [toRight ? Math.min(left, right - wide) : left, toRight ? right : Math.max(right, left + wide), r.top - hero.top, r.bottom - hero.top].map(Math.round) as Lines[number];
-    });
+    }).filter(([left, right]) => right > left);
   }
 
   /** Draws the stars, and again when other words stand in front of them. */
