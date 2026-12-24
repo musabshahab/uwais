@@ -558,6 +558,8 @@ p.mnew > b { margin-right: 18px; }
 @media (max-width: 600px) and (max-height: 700px) { .hero { --line: 40px; --name: 21px; --begins: 23px; --jamaah: 29px; } }
 @media (max-width: 600px) and (max-height: 600px) { .hero { --line: 38px; } }
 @media (min-width: 480px) and (max-width: 600px) and (min-height: 760px) { .hero { --name: 28px; --begins: 30px; --jamaah: 38px; } }
+/* However tall, so that the titles stay clear of the button. */
+@media (max-width: 340px) { .hero { --name: 21px; --begins: 23px; --jamaah: 29px; } }
 
 /* ---------- paper ---------- */
 

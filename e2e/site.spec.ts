@@ -657,6 +657,18 @@ for (const [width, height] of [[320, 568], [360, 640], [375, 667], [384, 760], [
   });
 }
 
+test("on a narrow phone the sun stays under the times when another day’s date needs one more line", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await openAt(page, "/", "2027-08-02T12:10:00Z");
+  const high = (): Promise<number> => page.locator(".day").evaluate((e) => e.getBoundingClientRect().height), before = await high();
+  for (let day = 0; day < 3; day++) {
+    // It settles after the day has changed.
+    await expect.poll(async () => (await sunAt(page)).clear).toBeGreaterThan(8);
+    await page.getByRole("button", { name: "Day after" }).click();
+  }
+  expect(await high(), "a date that needs more lines").toBeGreaterThan(before + 10);
+});
+
 test("on a phone the titles stand apart on a day without times, and under the button where there is no room beside it", async ({ page }) => {
   const words = (): Promise<{ left: number; right: number; top: number }[]> => page.locator("#times [role=rowheader]:not(.e)").evaluateAll((titles) => titles.map((e) => {
     const range = document.createRange();
@@ -1462,7 +1474,7 @@ test.describe("on a phone", () => {
   test("the Share button stands under the countdown, beside the titles of the columns, and the way back to today in its place", async ({ page }) => {
     await openAt(page, "/", "2027-06-21T12:00:00Z");
     const share = page.getByRole("button", { name: "Share" }), back = page.getByRole("button", { name: "Back to today" });
-    for (const [width, height] of [[320, 568], [360, 640], [390, 664], [390, 780], [430, 932], [600, 800]] as const) {
+    for (const [width, height] of [[320, 568], [320, 900], [344, 882], [360, 640], [390, 664], [390, 780], [430, 932], [600, 800]] as const) {
       await page.setViewportSize({ width, height });
       const fits = async (button: Locator): Promise<void> => {
         await expect(button).toBeInViewport({ ratio: 1 });

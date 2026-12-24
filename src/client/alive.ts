@@ -106,10 +106,12 @@ class Star implements Passer {
   /** Finds it a way through the free sky, as long as there is room for. `lean` sends it the same way as another. */
   static find(air: Air, wait = 0, lean?: number): Star | null {
     const far = air.w * (air.w < 700 ? 0.9 : 0.58), edge = air.w * 0.07;
+    // It lights up high in the sky. On a phone the times fill most of that, so half of them light up in the sky under the times.
+    const high = air.floor * 0.75, under = Math.max(...air.words.map((k) => k.b)) + 12, both = under > high;
     for (let i = 0; i < 420; i++) {
       const long = Math.min(far, 900) * within(0.72, 1) * 0.8 ** Math.floor(i / 70), slope = within(0.14, 0.56);
       const angle = lean ?? (Math.random() < 0.5 ? slope : Math.PI - slope);
-      const dx = Math.cos(angle) * long, dy = Math.sin(angle) * long, x = within(-edge, air.w + edge), y = within(4, air.floor * 0.75);
+      const dx = Math.cos(angle) * long, dy = Math.sin(angle) * long, x = within(-edge, air.w + edge), y = both && Math.random() < 0.5 ? within(under, air.floor - 14) : within(4, high);
       if (x + dx < -edge || x + dx > air.w + edge || y + dy > air.floor - 10) continue;
       if (misses(air, x, y, x + dx, y + dy, 12)) return new Star(air, x, y, dx, dy, wait);
     }
@@ -685,6 +687,8 @@ export class Alive {
     if (kind === "star") {
       const star = Star.find(air), second = star && Math.random() < 0.12 ? Star.find(air, within(0.5, 1.6), star.lean) : null;
       this.passing.push(...[star, second].filter((s) => s != null));
+      // No way through this time. The next try is not a whole pause away.
+      if (!star) this.due = 1;
     } else this.passing.push(kind === "birds" ? new Flock(air) : kind === "starlings" ? new Starlings(air) : new Plane(air));
     this.last = kind;
     this.run();
