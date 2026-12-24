@@ -9,9 +9,32 @@ export function dice(seed: number): () => number {
 /** A slender tree from the ground up and back, 76 high. A round crown on a trunk would look like a head. */
 const CYPRESS = "l.3 -7c-5.5 -2 -7.5 -12 -6.1 -26c1.6 -17 4.8 -30 8.2 -43c2.6 14 5.8 26 7.2 42c1.2 15 -.8 25 -6.3 27l.3 7Z";
 
+/** The line of the hills, from left to right: a place, and then for every curve two handles and the next place. */
+const HILLS = [[0, 100], [200, 70], [340, 92], [540, 98], [740, 104], [880, 58], [1100, 72], [1320, 86], [1460, 112], [1680, 94], [1900, 76], [2040, 64], [2200, 86]] as const;
+
+/** How high the hills stand above the land at one place, on a page this wide with a town this high. All in CSS pixels. */
+export function hillsAt(x: number, width: number, high: number): number {
+  // The town's picture covers the width from its middle: see preserveAspectRatio.
+  const scale = Math.max(width / 2200, high / 160), at = Math.min(2199, Math.max(1, 1100 + (x - width / 2) / scale));
+  let i = 0;
+  while (HILLS[i + 3]![0] < at) i += 3;
+  const on = (axis: 0 | 1, t: number): number => {
+    const [a, b, c, d] = [0, 1, 2, 3].map((k) => HILLS[i + k]![axis]) as [number, number, number, number], u = 1 - t;
+    return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
+  };
+  let lo = 0, hi = 1;
+  for (let n = 0; n < 20; n++) {
+    const t = (lo + hi) / 2;
+    if (on(0, t) < at) lo = t;
+    else hi = t;
+  }
+  return (160 - on(1, lo)) * scale;
+}
+
 export function town(): string {
   const roll = dice(7);
-  const hills = "M0 160V100C200 70 340 92 540 98S880 58 1100 72s360 40 580 22 360-30 520-8V160Z";
+  const [start, ...curves] = HILLS.map((place) => place.join(" "));
+  const hills = `M0 160L${start}C${curves.join(" ")}V160Z`;
 
   let far = "";
   for (let x = -20; x < 2220; ) {

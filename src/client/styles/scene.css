@@ -48,10 +48,13 @@ button { background: none; border: 0; padding: 0; cursor: pointer; }
 #stars { opacity: var(--night); transition: opacity .4s; }
 #disc {
   position: absolute; left: 0; top: 0; width: 56px; height: 56px; margin: -28px 0 0 -28px;
-  border-radius: 50%; background: var(--sun); box-shadow: 0 0 34px 8px var(--sun); opacity: 0;
+  border-radius: 50%; background: var(--sun); opacity: 0;
 }
-#path { position: absolute; left: 0; top: 0; width: 100%; z-index: -2; overflow: visible; pointer-events: none; }
-#under { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 1; overflow: visible; pointer-events: none; }
+/* Fainter than the sun itself, which keeps a clear edge. */
+#disc::before {
+  content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 50%;
+  box-shadow: 0 0 60px 12px var(--sun); opacity: .4;
+}
 #town { position: absolute; left: 0; width: 100%; height: 0; z-index: -1; overflow: visible; pointer-events: none; }
 .t-far { fill: var(--far); }
 .t-mid { fill: var(--mid); }
@@ -66,13 +69,6 @@ h1 span { display: block; }
 .when { font-weight: 500; line-height: 1.3; }
 .day { display: grid; align-items: center; line-height: 1.25; font-weight: 500; }
 .day b { display: block; font-weight: 700; }
-
-.arc { position: relative; z-index: 2; }
-#ring {
-  position: absolute; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px;
-  border-radius: 50%; pointer-events: none; border: 2px solid transparent;
-}
-#ring.down { border-color: var(--ink); width: 28px; height: 28px; margin: -14px 0 0 -14px; background: var(--land); }
 
 .land { position: relative; z-index: 1; background: var(--land); transition: background-color .5s; }
 #pillar { position: absolute; left: 0; top: 0; background: var(--mark); border-radius: 18px; transition: transform .5s; z-index: 0; }

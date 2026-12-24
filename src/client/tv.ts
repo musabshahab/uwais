@@ -1,7 +1,6 @@
 import { isShowing } from "../shared/below.ts";
 import { whatsNext } from "../shared/day.ts";
 import { changeLines, comingChanges } from "../shared/coming.ts";
-import { onPath } from "../shared/path.ts";
 import { longDate, time12 } from "../shared/times.ts";
 import { comingJumuah, headline, hijriText } from "../shared/words.ts";
 import { markedColumn, showHeadline, showTimes } from "./board.ts";
@@ -40,7 +39,7 @@ function show(): void {
   }
   if (key === drawn.key && Date.now() - drawn.when < 10_000) return;
   drawn = { key, when: Date.now() };
-  scene.draw({ day, minutes, sun: onPath(table, ms, minutes), column: markedColumn(next), doorsOpen: next?.kind !== "athan" });
+  scene.draw({ day, minutes, column: markedColumn(next), doorsOpen: next?.kind !== "athan" });
   // A new version of the site is taken up between prayers, never as people are gathering, and is tried for
   // once a minute at most, in case its files can't be fetched yet.
   if (reloadWhenIdle && performance.now() > 6e4 && !silent && (!next || next.kind !== "jamaat" || next.at - minutes > 10 || next.ahead > 0)) location.reload();

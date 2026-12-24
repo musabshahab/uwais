@@ -3,7 +3,7 @@
 :root {
   /* Wider where a phone held sideways has its camera. */
   --pad: max(clamp(16px, 4.4vw, 72px), env(safe-area-inset-left), env(safe-area-inset-right));
-  --strip: clamp(64px, 10svh, 96px);
+  --strip: clamp(14px, 2.4svh, 24px);
 }
 /* Keeps what the keyboard moves to clear of the headings that stay at the top of the month. */
 html { scroll-padding-top: 70px; }
@@ -32,8 +32,6 @@ h1 { font-size: clamp(48px, min(7.6vw, 12.5svh), 116px); text-wrap: balance; }
 #back, .mnav button { min-height: 44px; padding: 0 18px; border-radius: 22px; font-weight: 600; font-size: 17px; color: #fff; }
 #back { margin-top: 14px; background: #0a143cb8; }
 #back:hover { background: #0a143ce6; }
-/* On small phones the way back to today stands in front of the sun's part of the sky. */
-.arc { pointer-events: none; }
 
 /* A few stars that glow and fade. What passes through the sky is drawn on #alive: see alive.ts. */
 #twinkle { position: absolute; inset: 0; opacity: var(--night); transition: opacity .4s; }
@@ -46,7 +44,7 @@ h1 { font-size: clamp(48px, min(7.6vw, 12.5svh), 116px); text-wrap: balance; }
 /* Without their backgrounds, stars would print as white squares. */
 @media print { #twinkle, #alive { display: none; } }
 
-.land { padding: var(--strip) var(--pad) clamp(16px, 3svh, 34px); }
+.land { grid-row: 4; padding: var(--strip) var(--pad) clamp(16px, 3svh, 34px); }
 .times [role=rowheader] { font-size: 18px; padding-right: 18px; }
 .times .hd span { display: flex; align-items: center; justify-content: center; min-height: 48px; font-size: clamp(15px, 1.9vw, 25px); }
 .times .be { font-size: clamp(20px, 2.5vw, 34px); }
@@ -432,7 +430,7 @@ p.mnew > b { margin-right: 18px; }
   .fri strong { font-size: clamp(38px, 15vw, 112px); }
 }
 @media (max-height: 820px) and (min-width: 761px) {
-  :root { --strip: 50px; }
+  :root { --strip: 12px; }
   .hero { grid-template-rows: auto auto minmax(120px, 1fr) auto; }
   .hero .bar { padding-block: 6px; }
   .hero h1 { font-size: clamp(44px, min(7.6vw, 10.8svh), 88px); }
@@ -445,7 +443,7 @@ p.mnew > b { margin-right: 18px; }
   .times .ja { font-size: 36px; padding-bottom: 6px; }
 }
 @media (max-width: 760px) and (max-height: 760px) {
-  :root { --strip: 52px; }
+  :root { --strip: 12px; }
   .hero { grid-template-rows: auto auto minmax(150px, 1fr) auto; }
   /* Over the sky, where it takes no room from the times. */
   .next { position: relative; }

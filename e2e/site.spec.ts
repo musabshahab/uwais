@@ -58,16 +58,8 @@ async function openAt(page: Page, path: string, time: string, serverTime = time)
 const words = (page: Page): Promise<string> => page.locator("h1").innerText().then((t) => t.replace(/\s+/g, " "));
 
 const middle = async (what: Locator): Promise<[number, number]> => {
-  let box = await what.boundingBox();
-  // The page can be drawing its path again at that moment. The old one has no place any more, and the new one has.
-  await expect.poll(async () => (box ??= await what.boundingBox())).not.toBeNull();
-  const { x, y, width, height } = box!;
+  const { x, y, width, height } = (await what.boundingBox())!;
   return [x + width / 2, y + height / 2];
-};
-/** How many pixels apart the middles of two things are. */
-const apart = async (a: Locator, b: Locator): Promise<number> => {
-  const [[ax, ay], [bx, by]] = await Promise.all([middle(a), middle(b)]);
-  return Math.hypot(ax - bx, ay - by);
 };
 
 test("counts down to the Jama’ah, with seconds", async ({ page }) => {
@@ -95,22 +87,139 @@ test("the TV counts Maghrib to its Athan, then to its Jama’ah, then asks for s
   expect(await words(page)).toMatch(/^Isha Jama’ah in /);
 });
 
-// Abu found the moving dot gone at 6:42 pm on 22 December, an hour before Isha Jama’ah.
-for (const [name, path, before, after] of [
-  ["in winter", "/", "2026-12-22T20:44:30Z", "2026-12-22T20:45:30Z"],
-  ["in winter on the TV", "/tv", "2026-12-22T20:44:30Z", "2026-12-22T20:45:30Z"],
-  ["in summer, when that is midnight", "/", "2027-06-21T22:59:30Z", "2027-06-21T23:00:30Z"],
-  ["in summer on the TV", "/tv", "2027-06-21T22:59:30Z", "2027-06-21T23:00:30Z"],
+interface Sun {
+  /** How much of it can be seen above the hills, from 0 to 1. */
+  shows: number;
+  /** The place of its middle, from 0 at the left and the top of the sky to 1. */
+  x: number;
+  y: number;
+  /** How many pixels its edge is away from the nearest words. */
+  clear: number;
+}
+const sunAt = (page: Page): Promise<Sun> => page.evaluate(() => {
+  const sun = document.getElementById("disc")!.getBoundingClientRect(), sky = document.getElementById("sky")!.getBoundingClientRect();
+  const hills = document.querySelector<SVGGeometryElement>("#town .t-far")!, turn = hills.getScreenCTM()!.inverse(), steps = 200;
+  let shows = 0;
+  for (let k = 0; k < steps; k++) {
+    const place = new DOMPoint(sun.left + sun.width / 2, sun.top + (sun.height * k) / steps).matrixTransform(turn);
+    if (place.y < 160 && !hills.isPointInFill(place)) shows++;
+  }
+  // Out of sight at night, wherever it stands.
+  const light = Number(getComputedStyle(document.getElementById("disc")!).opacity);
+  const x = sun.left + sun.width / 2, y = sun.top + sun.height / 2, range = document.createRange();
+  const gaps = Array.from(document.querySelectorAll("h1 span, #when, .day p, .clock, #moon, .step button"), (el) => {
+    range.selectNodeContents(el);
+    const r = (el.matches("p, span") ? range : el).getBoundingClientRect();
+    return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)) - sun.width / 2;
+  });
+  return { shows: (shows / steps) * light, x: (x - sky.left) / sky.width, y: (y - sky.top) / sky.height, clear: Math.min(...gaps) };
+});
+
+/** Opens a page whose time can jump on, and gives the sun after each jump. */
+async function openToJump(page: Page, path: string, time: string): Promise<(time: string) => Promise<Sun>> {
+  await openAt(page, path, time);
+  // The page asks for the time after every jump. An answer that comes after the next one would set its clock back.
+  await page.route("**/api/times*", (route) => route.abort());
+  return async (next) => {
+    await page.clock.setSystemTime(next);
+    await page.clock.runFor(1000);
+    return sunAt(page);
+  };
+}
+
+for (const [name, path, viewport] of [
+  ["on a computer", "/", { width: 1440, height: 860 }],
+  ["on a phone", "/", { width: 390, height: 844 }],
+  ["on the TV", "/tv", { width: 1920, height: 1080 }],
+  ["on an upright TV", "/tv", { width: 1080, height: 1920 }],
+  ["on an upright TV that is nearly square", "/tv", { width: 1024, height: 1280 }],
 ] as const) {
-  test(`the dot moves along the path until an hour after Isha Jama’ah ${name}`, async ({ page }) => {
-    const ring = page.locator("#ring.down"), x = async (): Promise<number> => (await ring.boundingBox())!.x;
-    await openAt(page, path, before);
-    const last = await x(), { width } = page.viewportSize()!;
-    expect(last).toBeGreaterThan(width * 0.9);
-    expect(last + 28).toBeLessThanOrEqual(width);
-    await page.clock.fastForward(Date.parse(after) - Date.parse(before));
-    await expect(ring).toHaveCount(0);
-    await expect(page.locator("#disc")).toHaveCSS("opacity", "0");
+  test(`the sun never touches the words, ${name}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const at = await openToJump(page, path, "2027-06-21T03:50:00Z");
+    // The longest day, when it goes up the furthest: every hour from 5 am to 9 pm.
+    for (let hour = 4; hour <= 20; hour++) {
+      const sun = await at(new Date(Date.UTC(2027, 5, 21, hour)).toISOString());
+      expect(sun.shows, `at ${hour + 1}:00`).toBeGreaterThan(0.1);
+      expect(sun.clear, `at ${hour + 1}:00`).toBeGreaterThan(5);
+    }
+  });
+}
+
+test("the sun keeps its size on another day, in a low window too", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 500 });
+  await openAt(page, "/", "2027-06-21T11:00:00Z");
+  const size = async (): Promise<number> => (await page.locator("#disc").boundingBox())!.width, before = await size();
+  await page.getByRole("button", { name: "Day after" }).click();
+  await expect(page.getByRole("button", { name: "Back to today" })).toBeVisible();
+  // The page measures itself again once the button is there.
+  await page.waitForTimeout(500);
+  expect(await size()).toBeCloseTo(before, 1);
+});
+
+for (const [name, path, viewport] of [
+  ["on a computer", "/", { width: 1440, height: 860 }],
+  ["on a phone", "/", { width: 390, height: 844 }],
+  ["on the TV", "/tv", { width: 1920, height: 1080 }],
+] as const) {
+  test(`the sun comes up on the left at sunrise and is gone on the right at Maghrib, on a bigger arc in summer, ${name}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const at = await openToJump(page, path, "2026-12-24T08:20:00Z");
+    const tops: number[] = [], starts: number[] = [];
+    for (const [rise, noon, set] of [["2026-12-24T08:27:00Z", "2026-12-24T12:05:00Z", "2026-12-24T15:43:00Z"], ["2027-06-21T03:24:00Z", "2027-06-21T12:07:30Z", "2027-06-21T20:51:00Z"]] as const) {
+      const from = (time: string, minutes: number): string => new Date(Date.parse(time) + minutes * 6e4).toISOString();
+      expect((await at(from(rise, -2))).shows).toBe(0);
+      const up = await at(from(rise, 3));
+      expect(up.shows).toBeGreaterThan(0.1);
+      expect(up.x).toBeLessThan(0.16);
+      const top = await at(noon);
+      expect(top.shows).toBe(1);
+      expect(top.x).toBeCloseTo(0.5, 1);
+      const low = await at(from(set, -3));
+      expect(low.shows).toBeGreaterThan(0.1);
+      expect(low.x).toBeGreaterThan(0.84);
+      expect((await at(from(set, 1))).shows).toBe(0);
+      await at(from(set, 180));
+      await expect(page.locator("#disc")).toHaveCSS("opacity", "0");
+      starts.push(up.x);
+      tops.push(top.y);
+    }
+    expect(starts[1]).toBeLessThan(starts[0]! - 0.03);
+    expect(tops[1]).toBeLessThan(tops[0]! - 0.12);
+  });
+}
+
+for (const [name, path, change] of [
+  ["the home page", "/", async (page: Page) => {
+    await page.getByRole("button", { name: "Day after" }).click();
+    await expect(page.getByRole("button", { name: "Back to today" })).toBeVisible();
+  }],
+  ["the TV", "/tv", async (page: Page) => {
+    await page.clock.fastForward("00:10:00");
+    await expect.poll(() => words(page)).toMatch(/^Fajr Jama’ah in /);
+  }],
+] as const) {
+  test(`no star stands behind the words on ${name}, also when these change`, async ({ page }) => {
+    /** The stars' brightest point in the whole sky, and behind the words, from 0 to 255. */
+    const stars = () => page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>("#stars")!, box = canvas.getBoundingClientRect(), ratio = canvas.width / box.width;
+      const brightest = (x: number, y: number, w: number, h: number): number =>
+        canvas.getContext("2d")!.getImageData(x, y, Math.max(1, w), Math.max(1, h)).data.reduce((most, value, i) => (i % 4 === 3 ? Math.max(most, value) : most), 0);
+      const words = Array.from(document.querySelectorAll("h1 span, #when, #back:not([hidden])"), (el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const r = (el.id === "back" ? el : range).getBoundingClientRect();
+        return brightest((r.left - box.left) * ratio, (r.top - box.top) * ratio, r.width * ratio, r.height * ratio);
+      });
+      return { sky: brightest(0, 0, canvas.width, canvas.height), words: Math.max(...words) };
+    });
+    await openAt(page, path, "2026-12-24T19:40:00Z");
+    expect(await words(page)).toMatch(/^Isha Jama’ah in /);
+    const isha = await stars();
+    expect(isha.sky).toBeGreaterThan(100);
+    expect(isha.words).toBe(0);
+    await change(page);
+    await expect.poll(async () => (await stars()).words).toBe(0);
   });
 }
 
@@ -285,11 +394,11 @@ test("no two things on a page have the same name", async ({ page }) => {
   }
 });
 
-// Fingers that landed near the path while scrolling used to move the sun, and the countdown with it.
+// Fingers that landed near the sun while scrolling used to move it, and the countdown with it.
 test("the sun can’t be moved: the page always shows the present", async ({ page }) => {
   await openAt(page, "/", "2027-01-14T11:00:00Z");
-  const sun = await middle(page.locator("#disc")), asr = await middle(page.locator("#under circle").nth(3));
-  for (const from of [sun, asr, await middle(page.getByRole("columnheader", { name: "Asr" }))]) {
+  const sun = await middle(page.locator("#disc"));
+  for (const from of [sun, [sun[0] + 150, sun[1] + 20] as const, await middle(page.getByRole("columnheader", { name: "Asr" }))]) {
     await page.mouse.click(...from);
     await page.mouse.move(...from);
     await page.mouse.down();
@@ -402,12 +511,11 @@ test("another day can be looked at, with a way back to today", async ({ page }) 
   await page.getByRole("button", { name: "Day after" }).click();
   expect(await words(page)).toBe("Saturday 16 January");
   await expect(page).toHaveURL(/\?date=2027-01-16$/);
-  // The time of day goes on there too: at 12:21, when Dhuhr begins on that day, the sun stands on Dhuhr's dot.
-  const sun = page.locator("#disc"), dhuhr = page.locator("#under circle").nth(2);
-  expect(await apart(sun, dhuhr)).toBeGreaterThan(20);
+  // The time of day goes on there too: at 12:21, when Dhuhr begins on that day, the sun is halfway.
+  expect((await sunAt(page)).x).toBeLessThan(0.45);
   await page.clock.fastForward("01:21:00");
-  await expect(sun).toHaveCSS("opacity", "1");
-  await expect.poll(() => apart(sun, dhuhr)).toBeLessThan(2);
+  await expect(page.locator("#disc")).toHaveCSS("opacity", "1");
+  await expect.poll(async () => (await sunAt(page)).x).toBeCloseTo(0.5, 1);
   await back.click();
   expect(await words(page)).toMatch(/^Dhuhr Jama’ah in 2\d\s?min /);
   await expect(page).toHaveURL(/\/$/);

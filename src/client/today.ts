@@ -1,6 +1,5 @@
 import { belowTheSky } from "../shared/below.ts";
 import { whatsNext } from "../shared/day.ts";
-import { onPath } from "../shared/path.ts";
 import { DAY_MS, isRealDate, longDate, toDate, toMs } from "../shared/times.ts";
 import { anotherDay, headline, hijriText } from "../shared/words.ts";
 import { Alive } from "./alive.ts";
@@ -43,7 +42,7 @@ function show(): void {
     $("back").hidden = chosen == null;
   }
   drawn = { key, when: Date.now() };
-  scene.draw({ day, minutes, sun: onPath(table, ms, minutes), column: markedColumn(next), doorsOpen: next?.kind !== "athan" });
+  scene.draw({ day, minutes, column: markedColumn(next), doorsOpen: next?.kind !== "athan" });
 }
 
 function choose(day: number | null): void {

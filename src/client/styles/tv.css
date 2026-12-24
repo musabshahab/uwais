@@ -3,7 +3,7 @@
 /* A wall screen, read from the back of the hall. --u is a hundredth of the screen's width, or less on
    a screen that is wider than 16:9; tv.ts keeps it right. Plain CSS only: see the note in scene.css. */
 
-:root { --u: 1vw; --strip: calc(4.4 * var(--u)); --pad: calc(3.6 * var(--u)); }
+:root { --u: 1vw; --strip: calc(1.2 * var(--u)); --pad: calc(3.6 * var(--u)); }
 html, body { height: 100%; }
 body { overflow: hidden; cursor: none; }
 body.show { cursor: auto; }
@@ -19,13 +19,13 @@ h1 { font-size: calc(5.8 * var(--u)); font-weight: 400; }
 .day { grid-column: 1; grid-row: 2; grid-template-columns: auto auto; font-size: calc(2.1 * var(--u)); text-align: left; justify-content: start; grid-gap: 0 calc(1.4 * var(--u)); }
 #moon { width: calc(4.6 * var(--u)); height: calc(4.6 * var(--u)); grid-column: 1; grid-row: 1; }
 
-.land { padding: var(--strip) var(--pad) calc(1.4 * var(--u)); }
+.land { grid-row: 3; padding: var(--strip) var(--pad) calc(1.4 * var(--u)); }
 .times [role=rowheader] { font-size: calc(2 * var(--u)); padding-right: calc(2 * var(--u)); }
 .times .hd { font-size: calc(2.9 * var(--u)); min-height: calc(4.2 * var(--u)); display: flex; align-items: center; justify-content: center; }
 .times .be { font-size: calc(3.3 * var(--u)); line-height: 1.15; }
 .times .ja { font-size: calc(5.6 * var(--u)); line-height: 1.1; padding-bottom: calc(.8 * var(--u)); }
 .ticker {
-  margin-top: var(--u); padding-top: var(--u); border-top: 2px solid var(--rule); font-size: calc(2.2 * var(--u)); line-height: 1.25;
+  margin-top: calc(1.2 * var(--u)); font-size: calc(2.2 * var(--u)); line-height: 1.25;
   font-weight: 500; min-height: calc(4.2 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .8s;
 }
 

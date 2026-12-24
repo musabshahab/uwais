@@ -1,52 +1,25 @@
-/** The sun's path across the page: when the sun is on it, and where. */
+/** The sun's arc across the page: up on the left, down on the right, and by night back again below the land. */
 
-import { DAY_MS, type Minutes } from "./times.ts";
-import type { Day, Timetable } from "./day.ts";
+import { clamp } from "./sky.ts";
+import type { Day } from "./day.ts";
+import type { Minutes } from "./times.ts";
 
-/** Minutes the sun stays on its path after Isha's jamaat. */
-const AFTER_ISHA = 60;
+/** Minutes between sunrise and Maghrib on about the shortest and the longest day of the year. */
+const SHORTEST = 435, LONGEST = 1050;
 
-/** The first and last minute of a day's path. The last can be after midnight, counted on from the same day. */
-function pathTimes(day: Day): [Minutes, Minutes] {
-  const isha = day.at[5]!;
-  return [day.at[0]! - 100, Math.max(isha, day.jamaat[5] ?? isha + 40) + AFTER_ISHA];
-}
+/** How big a day's arc is: 0 in the middle of winter, when the sun is out for the shortest time, and 1 in the middle of summer. */
+export const sizeOfArc = (day: Day): number => clamp((day.at[4]! - day.at[1]! - SHORTEST) / (LONGEST - SHORTEST), 0, 1);
 
-/** The minute of its path the sun is at, or null at night, between the end of one day's path and the start of the next. */
-export function onPath(table: Timetable, ms: number, minutes: Minutes): Minutes | null {
-  // A path that goes on past midnight is finished first.
-  const before = table.day(ms - DAY_MS), late = minutes + 1440;
-  if (before.known && late < pathTimes(before)[1]) return late;
-  const [first, last] = pathTimes(table.day(ms));
-  return minutes >= first && minutes <= last ? minutes : null;
-}
-
-/** Turns a time into a place across the page: a smooth, always forward curve through (time, column centre). */
-export class Warp {
-  readonly start: Minutes;
-  readonly end: Minutes;
-  private X: number[];
-  private M: number[];
-  private slope: number[] = [];
-
-  /** `margin` is the room the sun needs at either side of the page, so that all of it shows from first to last. */
-  constructor(day: Day, cx: number[], width: number, margin: number) {
-    [this.start, this.end] = pathTimes(day);
-    this.X = [Math.min(margin, cx[0]! - 4), ...cx, Math.max(width - margin, cx[5]! + 4)];
-    this.M = [this.start, ...day.at, this.end];
-    const pace = this.M.slice(1).map((m, i) => (this.X[i + 1]! - this.X[i]!) / (m - this.M[i]!));
-    this.slope = this.M.map((_, i) => {
-      const a = pace[i - 1], b = pace[i];
-      return a == null ? b! : b == null ? a : (2 * a * b) / (a + b);
-    });
+/**
+ * Where the sun is on the arc of its day. `across` is 0 where it rises and 1 where it sets, and passes evenly. `up` is 0 at both
+ * ends and 1 at the top, halfway between them, which makes the arc half an ellipse. At night it is the other half, below 0.
+ */
+export function onArc(day: Day, m: Minutes): { across: number; up: number } {
+  const rise = day.at[1]!, set = day.at[4]!, half = (t: number): number => 2 * Math.sqrt(t * (1 - t));
+  if (m >= rise && m <= set) {
+    const across = (m - rise) / (set - rise);
+    return { across, up: half(across) };
   }
-
-  x(m: Minutes): number {
-    const { M, X, slope } = this;
-    m = Math.min(this.end, Math.max(this.start, m));
-    let i = 0;
-    while (i < M.length - 2 && m > M[i + 1]!) i++;
-    const h = M[i + 1]! - M[i]!, u = (m - M[i]!) / h, a = u * u, b = a * u;
-    return (2 * b - 3 * a + 1) * X[i]! + (b - 2 * a + u) * h * slope[i]! + (3 * a - 2 * b) * X[i + 1]! + (b - a) * h * slope[i + 1]!;
-  }
+  const gone = ((m - set + 1440) % 1440) / (1440 - (set - rise));
+  return { across: 1 - gone, up: -half(gone) };
 }
