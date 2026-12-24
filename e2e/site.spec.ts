@@ -269,6 +269,72 @@ async function tickerLines(page: Page, turns: number): Promise<string> {
   return [...seen].join("; ");
 }
 
+/** The TV's column for Jumu’ah, as its three words. */
+const jumuahOnTv = (page: Page): Promise<string[]> => page.locator("#times .jumuah").allInnerTexts();
+
+for (const [width, height] of [[1920, 1080], [1280, 720], [1080, 1920], [1024, 1280], [810, 1010]] as const) {
+  test(`Jumu’ah has a place of its own among the times of a ${width} by ${height} TV, and everything fits`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openAt(page, "/tv", "2026-12-24T11:00:00Z");
+    expect(await jumuahOnTv(page)).toEqual(["Jumu’ah", "Friday", "12:45"]);
+    // As large as the others.
+    const size = (what: string): Promise<string> => page.locator(what).evaluate((e) => getComputedStyle(e).fontSize);
+    expect(await size("#times .ja.jumuah")).toBe(await size('#times .ja[data-i="2"]'));
+    const crowded = await page.locator("#times .c:visible").evaluateAll((cells) => cells.filter((e) => {
+      const range = document.createRange();
+      range.selectNodeContents(e);
+      return range.getBoundingClientRect().width > e.getBoundingClientRect().width;
+    }).map((e) => e.textContent));
+    expect(crowded).toEqual([]);
+    // Nothing covers it, and nothing is off the screen.
+    const [land, last, others] = [(await page.locator("#land").boundingBox())!, (await page.locator("#times .ja.jumuah").boundingBox())!, (await page.locator("#times .ja[data-i='5']").boundingBox())!];
+    expect(land.y + land.height).toBeLessThanOrEqual(height + 0.5);
+    expect(last.y + last.height).toBeLessThan(height);
+    expect(last.x + last.width).toBeLessThan(width);
+    if (width > height) expect(last.x).toBeGreaterThan(others.x + others.width);
+    else expect(last.y).toBeGreaterThan(others.y + others.height);
+    // With nothing to tell that day, the line along the bottom takes no room.
+    await expect(page.locator("#ticker")).toHaveText("");
+    expect((await page.locator("#ticker").boundingBox())!.height).toBe(0);
+    // The words over the sky stay clear of the times.
+    const when = (await page.locator("#when").boundingBox())!;
+    expect(when.y + when.height).toBeLessThan(land.y);
+  });
+}
+
+test("on a Friday the TV has Jumu’ah in the place of Dhuhr only, and the next one from Saturday", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  // The Friday before the clocks change, so that the next Jumu’ah is at the time of the summer.
+  await openAt(page, "/tv", "2027-03-26T12:00:00Z");
+  await expect(page.locator('#times .hd[data-i="2"]')).toHaveText("Jumu’ah");
+  await expect(page.locator('#times .ja[data-i="2"]')).toHaveText("12:45");
+  await expect(page.locator("#times .jumuah").first()).toBeHidden();
+  /** How far the mark is from the middle of its column, once it has come to rest. */
+  const off = async (): Promise<number> => {
+    const [mark, column] = await Promise.all(["#pillar", "#times .hd.on"].map((what) => middle(page.locator(what))));
+    return Math.round(Math.abs(mark![0] - column![0]));
+  };
+  await expect.poll(off).toBe(0);
+  await page.clock.fastForward("12:02:00");
+  await page.clock.runFor(2000);
+  await expect(page.locator("#greg")).toHaveText("Saturday 27 March");
+  await expect(page.locator('#times .hd[data-i="2"]')).toHaveText("Dhuhr");
+  expect(await jumuahOnTv(page)).toEqual(["Jumu’ah", "Friday", "1:30"]);
+  // The mark moves along with the narrower columns.
+  await expect.poll(off).toBe(0);
+});
+
+test("the buttons on the TV hide none of the times", async ({ page }) => {
+  for (const [width, height] of [[1920, 1080], [1280, 720], [1080, 1920]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/tv");
+    await page.mouse.move(200, 200);
+    const [button, land] = [(await page.locator("#full").boundingBox())!, (await page.locator("#land").boundingBox())!];
+    expect(button.y + button.height).toBeLessThan(land.y);
+    expect(button.y).toBeGreaterThan(height * 0.3);
+  }
+});
+
 /** Fajr’s Jama’ah as it is in Ramadan: 20 minutes after Fajr begins, and so at another time every day. */
 const fajrInRamadan = (days: DayTuple[]): DayTuple[] => days.map((day) => (day[0] >= "2027-02-08" && day[0] <= "2027-03-08" ? (day.with(7, day[1] + 20) as DayTuple) : day));
 
@@ -302,8 +368,8 @@ for (const [width, height] of [[1920, 1080], [1280, 720], [1080, 1920], [810, 10
     await page.setViewportSize({ width, height });
     await openAt(page, "/tv", "2027-02-07T11:00:00Z");
     const all = await tickerLines(page, 6);
-    // In one piece on a TV, and in two on the tablet.
-    expect(width === 810 ? all.replace("and; From Monday 8 February: then", "and then") : all).toContain("From Monday 8 February: Fajr Jama’ah 6:26 am and then changing daily");
+    // In one piece, on the tablet too.
+    expect(all).toContain("From Monday 8 February: Fajr Jama’ah 6:26 am and then changing daily");
   });
 
   test(`announcements as long as they can be fit on a ${width} by ${height} TV in pieces, also when they start like a line of new times`, async ({ page }) => {
@@ -319,7 +385,10 @@ for (const [width, height] of [[1920, 1080], [1280, 720], [1080, 1920], [810, 10
     }), new URL("/api/times", page.url()).href));
     await page.clock.fastForward("06:00");
     const all = await tickerLines(page, 14);
-    for (const piece of ["From Monday 1 March: Quran classes", "until Maghrib", "From Friday 5 March we collect food", "dried fruit and toiletries"]) expect(all).toContain(piece);
+    expect(all).toContain("From Monday 1 March: Quran classes");
+    // Not a word is lost between the pieces, wherever they are cut.
+    const whole = all.replace(/; (From Monday 1 March: )?/g, " ");
+    for (const { tv } of notices) expect(whole).toContain(tv.replace("From Monday 1 March: ", ""));
   });
 }
 

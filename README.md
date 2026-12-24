@@ -13,7 +13,8 @@ The mosque's website: today's prayer and Jama’ah times under a sky that follow
 ## Rules the mosque set
 
 - The countdown is to the **Jama’ah** of each prayer, always with seconds. Only Maghrib counts down to its Athan first, and then to its Jama’ah.
-- On Fridays Jumu’ah takes the place of Dhuhr.
+- On Fridays Jumu’ah takes the place of Dhuhr. On every other day the TV also shows the next Jumu’ah among the times: as a seventh column on a wide screen, and under the others on an upright one.
+- The line along the bottom of the TV is only there when there is something to tell: an announcement, or a Jama’ah time that changes in the coming week.
 - When a Jama’ah starts, the TV asks for phones to be silenced for 2 minutes. The length can be changed on the admin page.
 - Everything is in English.
 - The name is UWAIS Foundation, and the spellings people see are Jama’ah and Athan. Spreadsheets can spell them any way.

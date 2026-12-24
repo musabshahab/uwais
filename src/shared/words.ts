@@ -81,3 +81,9 @@ export function comingJumuah(table: Timetable, ms: number): { day: Day; time: Mi
   if (!day.known || day.names[2] !== "Jumu’ah") return null;
   return { day, time: day.jamaat[2]!, date: (day.ms === ms ? "Today, " : "") + longDate(day.ms) };
 }
+
+/** The time for the TV's column of Jumu’ah. Null on a Friday, when Jumu’ah stands in the place of Dhuhr. */
+export function jumuahAhead(table: Timetable, ms: number): Minutes | null {
+  const friday = comingJumuah(table, ms);
+  return friday && friday.day.ms !== ms ? friday.time : null;
+}

@@ -24,5 +24,12 @@ export function showTimes(day: Day, next: Next | null): void {
   }
 }
 
+/** The TV's column for Jumu’ah, or null for none. Says whether it came or went, because the others then change their width. */
+export function showJumuah(at: Minutes | null): boolean {
+  const { classList } = $("times"), had = classList.contains("seven");
+  setText(document.querySelector("#times .ja.jumuah")!, time(at));
+  return classList.toggle("seven", at != null) !== had;
+}
+
 /** The column to mark: the prayer that is next, while it is still today's. */
 export const markedColumn = (next: Next | null): number | null => (next?.ahead === 0 ? next.i : null);

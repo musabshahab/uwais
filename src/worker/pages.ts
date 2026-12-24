@@ -5,8 +5,8 @@ import { monthBody, monthHead, monthLinks, monthLook, monthPath, pickMonth } fro
 import { fastText, moonArch, nextFast, ramadanBody, ramadanHead, ramadanOf } from "../shared/ramadan.ts";
 import { gradient, paletteAt } from "../shared/sky.ts";
 import type { Payload, Site } from "../shared/site.ts";
-import { isRealDate, longDate, time12, toMs, ukClock } from "../shared/times.ts";
-import { anotherDay, headline, hijriText, untilHtml, type Headline } from "../shared/words.ts";
+import { isRealDate, longDate, time12, toMs, ukClock, type Minutes } from "../shared/times.ts";
+import { anotherDay, headline, hijriText, jumuahAhead, untilHtml, type Headline } from "../shared/words.ts";
 import { readPayload } from "./db.ts";
 
 /** What a page needs to know about a request. */
@@ -99,15 +99,17 @@ const LOGO = `<img src="/logo.svg" alt="" width="32" height="32">`;
 const bar = (site: Site, here: string): string =>
   `<header class="bar"><a class="name" href="/">${here === "/" ? LOGO : ""}<span>${escape(site.name)}</span></a><nav aria-label="Main">${nav(here)}</nav></header>`;
 
-function timesTable(day: Day, next: Next | null): string {
+/** The TV has a column for Jumu’ah too, which board.ts fills in. */
+function timesTable(day: Day, next: Next | null, tv: boolean, jumuah: Minutes | null): string {
   const on = next?.ahead === 0 ? next.i : -1;
-  const row = (cls: string, title: string, cell: (i: number) => string, role = "cell"): string =>
+  const row = (cls: string, title: string, cell: (i: number) => string, last: string, role = "cell"): string =>
     `<div role="row"><span role="rowheader"${title ? "" : ' class="e"'}>${title}</span>${[0, 1, 2, 3, 4, 5].map((i) =>
-      `<div role="${role}" class="c ${cls}${i === on ? " on" : ""}" data-i="${i}">${cell(i)}</div>`).join("")}</div>`;
+      `<div role="${role}" class="c ${cls}${i === on ? " on" : ""}" data-i="${i}">${cell(i)}</div>`).join("")}${
+      tv ? `<div role="${role}" class="c ${cls} jumuah">${last}</div>` : ""}</div>`;
   const time = (t: number | null | undefined): string => (t == null ? "" : time12(t));
-  return `<div class="times" role="table" aria-label="Prayer times" id="times">${
-    row("hd", "", (i) => `<span>${day.names[i]}</span>`, "columnheader")}${
-    row("be", "Begins", (i) => time(day.begins[i]))}${row("ja", "Jama’ah", (i) => time(day.jamaat[i]))}</div>`;
+  return `<div class="times${jumuah == null ? "" : " seven"}" role="table" aria-label="Prayer times" id="times">${
+    row("hd", "", (i) => `<span>${day.names[i]}</span>`, "<span>Jumu’ah</span>", "columnheader")}${
+    row("be", "Begins", (i) => time(day.begins[i]), "Friday")}${row("ja", "Jama’ah", (i) => time(day.jamaat[i]), time(jumuah))}</div>`;
 }
 
 function scene(m: Moment, tv: boolean): string {
@@ -124,7 +126,7 @@ ${tv ? `<p class="clock" id="clock">${clock}</p>` : ""}
 <svg id="moon" viewBox="-32 -32 64 64" role="img" aria-label="Tonight’s moon"></svg>
 ${tv ? "" : `<div class="step"><button type="button" id="before" data-s="‹" aria-label="Day before">Day before</button><button type="button" id="after" data-s="›" aria-label="Day after">Day after</button></div>`}</div>
 </div>
-<div class="land" id="land"><div id="pillar" hidden></div>${timesTable(m.day, m.next)}${tv ? `<p class="ticker" id="ticker"></p>` : ""}</div>
+<div class="land" id="land"><div id="pillar" hidden></div>${timesTable(m.day, m.next, tv, tv ? jumuahAhead(m.table, m.day.ms) : null)}${tv ? `<p class="ticker" id="ticker"></p>` : ""}</div>
 </section>`;
 }
 
