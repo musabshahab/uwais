@@ -96,8 +96,11 @@ const nav = (here: string): string =>
 /** Only Today shows the logo. The name is written beside it, so it needs no words of its own for screen readers. */
 const LOGO = `<img src="/logo.svg" alt="" width="32" height="32">`;
 
+/** Shown on touch screens only, with the sign for sharing that the device itself uses: see site.css. */
+const SHARE = `<button type="button" id="share" aria-label="Share" title="Share"><svg class="apple" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9.5H6.5A1.5 1.5 0 0 0 5 11v8.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V11a1.5 1.5 0 0 0-1.5-1.5H16M12 15V3M8.5 6.3 12 2.8l3.5 3.5"/></svg><svg class="other" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.1" cy="12" r="2.7"/><circle cx="17.9" cy="5.3" r="2.7"/><circle cx="17.9" cy="18.7" r="2.7"/><path d="M8.4 10.7l7.2-4.1M8.4 13.3l7.2 4.1"/></svg></button>`;
+
 const bar = (site: Site, here: string): string =>
-  `<header class="bar"><a class="name" href="/">${here === "/" ? LOGO : ""}<span>${escape(site.name)}</span></a><nav aria-label="Main">${nav(here)}</nav></header>`;
+  `<header class="bar"><a class="name" href="/">${here === "/" ? LOGO : ""}<span>${escape(site.name)}</span></a><nav aria-label="Main">${nav(here)}</nav>${here ? SHARE : ""}</header>`;
 
 /** The TV has a column for Jumu’ah too, which board.ts fills in. */
 function timesTable(day: Day, next: Next | null, tv: boolean, jumuah: Minutes | null): string {

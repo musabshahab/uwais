@@ -6,6 +6,7 @@ import { $, setHtml, setText } from "./dom.ts";
 import { Live } from "./live.ts";
 import { paper } from "./paper.ts";
 import { startApp } from "./pwa.ts";
+import { startSharing } from "./share.ts";
 import { town } from "./town.ts";
 
 const live = new Live(() => show());
@@ -75,3 +76,4 @@ setInterval(() => {
 }, 1000);
 live.follow(10);
 startApp();
+startSharing();

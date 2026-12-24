@@ -1299,3 +1299,65 @@ test("once the site is on an iPhone's home screen, it no longer offers to instal
   await expect(page.getByRole("link", { name: "TV screen" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Install the app" })).toBeHidden();
 });
+
+/* ---------- sharing ---------- */
+
+const PHONE = { hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } };
+
+test.describe("on a phone", () => {
+  test.use(PHONE);
+
+  test("the Share button hands the phone the address of the open page", async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, "share", { value: async (data: object) => void (document.title = JSON.stringify(data)) }));
+    await openAt(page, "/?date=2027-01-20", "2027-01-14T11:00:00Z");
+    const share = page.getByRole("button", { name: "Share" }), { origin } = new URL(page.url());
+    await share.click();
+    // Another day than today is still the plain home page.
+    await expect(page).toHaveTitle(JSON.stringify({ url: `${origin}/` }));
+    await page.goto("/timetable?month=2027-02");
+    await share.click();
+    await expect(page).toHaveTitle(JSON.stringify({ url: `${origin}/timetable?month=2027-02` }));
+    await page.goto("/ramadan");
+    await share.click();
+    await expect(page).toHaveTitle(JSON.stringify({ url: `${origin}/ramadan` }));
+  });
+
+  test("the Share button copies the address where there is no share menu", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.addInitScript(() => delete (Navigator.prototype as { share?: unknown }).share);
+    await openAt(page, "/", "2027-01-14T11:00:00Z");
+    await page.getByRole("button", { name: "Share" }).click();
+    await expect(page.getByText("Link copied")).toBeInViewport();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await page.evaluate(() => `${location.origin}/`));
+  });
+
+  test("the Share button says nothing when its menu is closed again", async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, "share", { value: async () => { throw new DOMException("", "AbortError"); } }));
+    await openAt(page, "/", "2027-01-14T11:00:00Z");
+    await page.getByRole("button", { name: "Share" }).click();
+    await page.clock.runFor(1000);
+    await expect(page.locator(".said")).toHaveCount(0);
+  });
+
+  test("the name, the menu and the Share button have room beside each other", async ({ page }) => {
+    for (const path of ["/", "/timetable", "/ramadan"]) {
+      await page.goto(path);
+      for (const width of [320, 344, 360, 375, 390, 412, 430, 768]) {
+        await page.setViewportSize({ width, height: 700 });
+        const boxes = await page.locator(".name > *, .bar nav a, #share").evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map(({ left, right, top, bottom }) => ({ left, right, top, bottom })));
+        for (const [n, box] of boxes.entries()) {
+          expect(box.left, `${path} at ${width} px`).toBeGreaterThanOrEqual(boxes[n - 1]?.right ?? 0);
+          expect(box.bottom - box.top, `${path} at ${width} px`).toBeLessThanOrEqual(46);
+        }
+        expect(boxes.at(-1)!.right, `${path} at ${width} px`).toBeLessThanOrEqual(width);
+      }
+    }
+  });
+});
+
+test("computers and the TV have no Share button", async ({ page }) => {
+  for (const path of ["/", "/timetable", "/ramadan", "/tv"]) {
+    await page.goto(path);
+    await expect(page.getByRole("button", { name: "Share" })).toHaveCount(0);
+  }
+});

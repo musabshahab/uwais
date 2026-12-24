@@ -20,6 +20,23 @@ body { overflow-x: clip; }
 .bar nav a[aria-current] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 8px; font-weight: 700; }
 .bar nav a:hover, .step button:hover { text-decoration: underline; text-underline-offset: 8px; }
 
+/* Only on touch screens, where the browser's own way to share is hard to find, or missing once the site is installed. */
+#share { display: none; }
+@media (pointer: coarse) {
+  /* On most phones this leaves room for the name on two lines. */
+  .bar { gap: 6px; }
+  .bar nav:not(:last-child) { margin: 0 0 0 auto; }
+  #share { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: -8px; }
+}
+#share svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#share .apple { display: none; }
+/* Only iPhones and iPads know this property. */
+@supports (-webkit-touch-callout: none) {
+  #share .apple { display: block; }
+  #share .other { display: none; }
+}
+.said { position: fixed; z-index: 9; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); padding: 10px 18px; border-radius: 22px; background: #0a143c; color: #fff; font-weight: 600; box-shadow: 0 0 0 1px #ffffff40; overflow-wrap: anywhere; }
+
 .say { padding: clamp(4px, 2.2svh, 28px) var(--pad) 0; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 40px; }
 h1 { font-size: clamp(48px, min(7.6vw, 12.5svh), 116px); text-wrap: balance; }
 .when { font-size: clamp(20px, 1.9vw, 26px); margin-top: clamp(10px, 1.6svh, 18px); }
@@ -473,7 +490,7 @@ p.mnew > b { margin-right: 18px; }
     color-scheme: light;
   }
   body { background: #fff; color: #000; }
-  .bar nav, .mnav, .months, .mhead #town, .mkey, footer .links { display: none !important; }
+  .bar nav, #share, .mnav, .months, .mhead #town, .mkey, footer .links { display: none !important; }
   .bar, .mhead { background: none; color: #000; }
   footer, footer b { color: #000; }
   /* A month still fits on one sheet, with the mosque's details, and in colour. Only here: the dark land of the other pages would be printed too, under black text. */

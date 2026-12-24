@@ -8,6 +8,7 @@ import { $, setHtml, setText, stillness } from "./dom.ts";
 import { Live } from "./live.ts";
 import { startApp } from "./pwa.ts";
 import { Scene } from "./scene.ts";
+import { startSharing } from "./share.ts";
 
 const live = new Live(() => {
   drawn.key = "";
@@ -80,3 +81,4 @@ if (!stillness.matches) {
 }
 live.follow(10);
 startApp();
+startSharing();

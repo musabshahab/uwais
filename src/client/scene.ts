@@ -93,7 +93,7 @@ export class Scene {
   /** Where the words over the sky are, as left, right, top and bottom of every line. Hidden ones are nowhere. */
   private wordsAt(): Lines {
     const hero = document.querySelector(".hero")!.getBoundingClientRect(), range = document.createRange();
-    return Array.from(document.querySelectorAll(".bar a, .clock, h1 span, #when, #back, .day p, #moon, .step button"), (el) => {
+    return Array.from(document.querySelectorAll(".bar a, #share, .clock, h1 span, #when, #back, .day p, #moon, .step button"), (el) => {
       range.selectNodeContents(el);
       const r = (el.matches("p, span") ? range : el).getBoundingClientRect(), left = r.left - hero.left, right = r.right - hero.left;
       // The countdown gets shorter and longer all day, so it has the room of its longest line.
