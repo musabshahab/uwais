@@ -64,7 +64,7 @@ export class Scene {
   /** Reads where everything landed. Needed once the page is laid out, and whenever that changes. */
   measure(): void {
     const box = (sel: string): DOMRect | null => document.querySelector(sel)?.getBoundingClientRect() ?? null;
-    const hero = box(".hero")!, land = box("#land")!, next = box(".next")!, day = box(".day")!, back = box("#back");
+    const hero = box(".hero")!, land = box("#land")!, next = box(".next")!, day = box(".day")!, back = box(".acts");
     if (!hero.width) return;
     const { tv } = this, small = !tv && innerWidth <= 760;
     const h = land.top - hero.top;
@@ -93,7 +93,7 @@ export class Scene {
   /** Where the words over the sky are, as left, right, top and bottom of every line. Hidden ones are nowhere. */
   private wordsAt(): Lines {
     const hero = document.querySelector(".hero")!.getBoundingClientRect(), range = document.createRange();
-    return Array.from(document.querySelectorAll(".bar a, #share, .clock, h1 span, #when, #back, .day p, #moon, .step button"), (el) => {
+    return Array.from(document.querySelectorAll(".bar a, .clock, h1 span, #when, #back, #share, .day p, #moon, .step button"), (el) => {
       range.selectNodeContents(el);
       const r = (el.matches("p, span") ? range : el).getBoundingClientRect(), left = r.left - hero.left, right = r.right - hero.left;
       // The countdown gets shorter and longer all day, so it has the room of its longest line.

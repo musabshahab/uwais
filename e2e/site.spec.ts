@@ -1307,19 +1307,13 @@ const PHONE = { hasTouch: true, isMobile: true, viewport: { width: 390, height: 
 test.describe("on a phone", () => {
   test.use(PHONE);
 
-  test("the Share button hands the phone the address of the open page", async ({ page }) => {
+  test("the Share button hands the phone the address of the site", async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(navigator, "share", { value: async (data: object) => void (document.title = JSON.stringify(data)) }));
     await openAt(page, "/?date=2027-01-20", "2027-01-14T11:00:00Z");
     const share = page.getByRole("button", { name: "Share" }), { origin } = new URL(page.url());
     await share.click();
     // Another day than today is still the plain home page.
     await expect(page).toHaveTitle(JSON.stringify({ url: `${origin}/` }));
-    await page.goto("/timetable?month=2027-02");
-    await share.click();
-    await expect(page).toHaveTitle(JSON.stringify({ url: `${origin}/timetable?month=2027-02` }));
-    await page.goto("/ramadan");
-    await share.click();
-    await expect(page).toHaveTitle(JSON.stringify({ url: `${origin}/ramadan` }));
   });
 
   test("the Share button copies the address where there is no share menu", async ({ page, context }) => {
@@ -1339,19 +1333,20 @@ test.describe("on a phone", () => {
     await expect(page.locator(".said")).toHaveCount(0);
   });
 
-  test("the name, the menu and the Share button have room beside each other", async ({ page }) => {
-    for (const path of ["/", "/timetable", "/ramadan"]) {
-      await page.goto(path);
-      for (const width of [320, 344, 360, 375, 390, 412, 430, 768]) {
-        await page.setViewportSize({ width, height: 700 });
-        const boxes = await page.locator(".name > *, .bar nav a, #share").evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map(({ left, right, top, bottom }) => ({ left, right, top, bottom })));
-        for (const [n, box] of boxes.entries()) {
-          expect(box.left, `${path} at ${width} px`).toBeGreaterThanOrEqual(boxes[n - 1]?.right ?? 0);
-          expect(box.bottom - box.top, `${path} at ${width} px`).toBeLessThanOrEqual(46);
-        }
-        expect(boxes.at(-1)!.right, `${path} at ${width} px`).toBeLessThanOrEqual(width);
-      }
+  test("the Share button stands under the countdown, beside the way back to today, and above the roofs", async ({ page }) => {
+    await openAt(page, "/?date=2027-06-20", "2027-06-21T12:00:00Z");
+    const share = page.getByRole("button", { name: "Share" }), back = page.getByRole("button", { name: "Back to today" });
+    for (const [width, height] of [[320, 568], [360, 640], [390, 664], [390, 780], [430, 932]] as const) {
+      await page.setViewportSize({ width, height });
+      const [when, town, left, right] = await Promise.all([page.locator("#when"), page.locator("#town"), back, share].map(async (e) => (await e.boundingBox())!));
+      expect(right!.x, `${width} px`).toBeGreaterThan(left!.x + left!.width);
+      expect(right!.x + right!.width, `${width} px`).toBeLessThan(width);
+      expect(right!.y, `${width} px`).toBeGreaterThanOrEqual(when!.y + when!.height);
+      expect(right!.y + right!.height, `${width} px`).toBeLessThan(town!.y + town!.height / 2);
     }
+    await back.click();
+    await expect(back).toBeHidden();
+    await expect(share).toBeInViewport({ ratio: 1 });
   });
 });
 

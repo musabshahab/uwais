@@ -71,7 +71,7 @@ function layOut(): void {
   show();
 }
 const sizes = new ResizeObserver(layOut);
-for (const sel of [".hero", "#land", ".next", "#back"]) sizes.observe(document.querySelector(sel)!);
+for (const sel of [".hero", "#land", ".next", ".acts"]) sizes.observe(document.querySelector(sel)!);
 void document.fonts.ready.then(layOut);
 
 setInterval(show, 1000);

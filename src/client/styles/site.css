@@ -20,23 +20,6 @@ body { overflow-x: clip; }
 .bar nav a[aria-current] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 8px; font-weight: 700; }
 .bar nav a:hover, .step button:hover { text-decoration: underline; text-underline-offset: 8px; }
 
-/* Only on touch screens, where the browser's own way to share is hard to find, or missing once the site is installed. */
-#share { display: none; }
-@media (pointer: coarse) {
-  /* On most phones this leaves room for the name on two lines. */
-  .bar { gap: 6px; }
-  .bar nav:not(:last-child) { margin: 0 0 0 auto; }
-  #share { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: -8px; }
-}
-#share svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-#share .apple { display: none; }
-/* Only iPhones and iPads know this property. */
-@supports (-webkit-touch-callout: none) {
-  #share .apple { display: block; }
-  #share .other { display: none; }
-}
-.said { position: fixed; z-index: 9; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); padding: 10px 18px; border-radius: 22px; background: #0a143c; color: #fff; font-weight: 600; box-shadow: 0 0 0 1px #ffffff40; overflow-wrap: anywhere; }
-
 .say { padding: clamp(4px, 2.2svh, 28px) var(--pad) 0; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 40px; }
 h1 { font-size: clamp(48px, min(7.6vw, 12.5svh), 116px); text-wrap: balance; }
 .when { font-size: clamp(20px, 1.9vw, 26px); margin-top: clamp(10px, 1.6svh, 18px); }
@@ -47,8 +30,26 @@ h1 { font-size: clamp(48px, min(7.6vw, 12.5svh), 116px); text-wrap: balance; }
 .step button:disabled { opacity: .45; text-decoration: none; cursor: default; }
 
 #back, .mnav button { min-height: 44px; padding: 0 18px; border-radius: 22px; font-weight: 600; font-size: 17px; color: #fff; }
-#back { margin-top: 14px; background: #0a143cb8; }
+#back { background: #0a143cb8; }
 #back:hover { background: #0a143ce6; }
+.acts { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.acts > * { margin-top: 14px; }
+
+/* Only on touch screens, where the browser's own way to share is hard to find, or missing once the site is installed. */
+#share { display: none; }
+@media (pointer: coarse) {
+  /* The sky shows through. */
+  #share { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px 0 14px; border: 1px solid #ffffff66; border-radius: 22px; background: #0a143c2e; color: #fff; font-weight: 600; font-size: 17px; }
+  #share:active { background: #0a143c80; }
+}
+#share svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#share .apple { display: none; }
+/* Only iPhones and iPads know this property. */
+@supports (-webkit-touch-callout: none) {
+  #share .apple { display: block; }
+  #share .other { display: none; }
+}
+.said { position: fixed; z-index: 9; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); padding: 10px 18px; border-radius: 22px; background: #0a143c; color: #fff; font-weight: 600; box-shadow: 0 0 0 1px #ffffff40; overflow-wrap: anywhere; }
 
 /* A few stars that glow and fade. What passes through the sky is drawn on #alive: see alive.ts. */
 #twinkle { position: absolute; inset: 0; opacity: var(--night); transition: opacity .4s; }
@@ -464,7 +465,8 @@ p.mnew > b { margin-right: 18px; }
   .hero { grid-template-rows: auto auto minmax(150px, 1fr) auto; }
   /* Over the sky, where it takes no room from the times. */
   .next { position: relative; }
-  #back { position: absolute; left: 0; top: 100%; margin-top: 4px; }
+  .acts { position: absolute; left: 0; top: 100%; width: max-content; }
+  .acts > * { margin-top: 4px; }
   .times [role=rowheader] { padding-top: 2px; }
   .times .hd span { min-height: 44px; }
 }

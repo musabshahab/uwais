@@ -6,7 +6,7 @@ export function startSharing(): void {
   if (!("share" in navigator) && !("clipboard" in navigator)) return void (button.hidden = true);
 
   button.addEventListener("click", () => {
-    // This one names the month that is open. Only the address goes along: some apps on iPhones drop it when they also get words.
+    // Another day than today is the plain home page here. Only the address goes along: some apps on iPhones drop it when they also get words.
     const { href: url } = document.querySelector<HTMLLinkElement>("link[rel=canonical]")!;
     if (!("share" in navigator)) return void copy(url);
     // Closing the menu without sharing also ends here, and needs no answer.
