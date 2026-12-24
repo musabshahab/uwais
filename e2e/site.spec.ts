@@ -1379,6 +1379,23 @@ test.describe("on a phone", () => {
     }
   });
 
+  test("on a phone held sideways the Share button keeps its size beside the longest lines", async ({ page }) => {
+    await openAt(page, "/", "2027-01-15T10:00:00Z");
+    const share = page.getByRole("button", { name: "Share" }), before = page.locator("#before");
+    for (const [time, line] of [["2027-01-15T10:00:00Z", /Jumu’ah 12:45 pm$/], ["2027-01-15T21:00:00Z", / am tomorrow, /]] as const) {
+      await page.clock.fastForward(Date.parse(time) - (await page.evaluate(() => Date.now())) + 5000);
+      await expect(page.locator("#when")).toHaveText(line);
+      await page.setViewportSize({ width: 932, height: 430 });
+      const { width: usual } = (await share.boundingBox())!;
+      for (const [width, height] of [[761, 360], [780, 360], [812, 375]] as const) {
+        await page.setViewportSize({ width, height });
+        const box = (await share.boundingBox())!;
+        expect(box.width, `${width} px`).toBeCloseTo(usual, 0);
+        expect(box.x + box.width, `${width} px`).toBeLessThan((await before.boundingBox())!.x);
+      }
+    }
+  });
+
   test("the Share button stands under the countdown, beside the way back to today, and above the roofs", async ({ page }) => {
     await openAt(page, "/?date=2027-06-20", "2027-06-21T12:00:00Z");
     const share = page.getByRole("button", { name: "Share" }), back = page.getByRole("button", { name: "Back to today" });

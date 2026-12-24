@@ -465,9 +465,8 @@ p.mnew > b { margin-right: 18px; }
   .next { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 20px; align-items: center; }
   .next h1 { grid-column: 1 / -1; }
   .acts { margin: -6px 0; }
-  .acts > * { margin-top: 0; }
-  /* There is only room for one, and on the narrowest of these it reaches in under the date. */
-  #back { flex: none; }
+  /* There is only room for one. After a long line it reaches in under the date. */
+  .acts > * { flex: none; margin-top: 0; }
   #back:not([hidden]) + #share { display: none; }
 }
 @media (max-width: 760px) and (max-height: 760px) {
