@@ -1349,12 +1349,13 @@ test("the bottom of the page has two icons, which say what they are to screen re
   await expect(page).toHaveURL(/\/tv$/);
 });
 
-for (const [name, agent, first, last] of [
-  ["Safari 27 on an iPhone", "(iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1", /^Tap the three lines to the left of the web address/, /^Tap View More, then Add to Home Screen/],
-  ["Safari 26 on an iPhone", "(iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1", /^Tap the three dots by the web address/, /^Tap View More, then Add to Home Screen/],
-  ["Safari 18 on an iPhone", "(iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1", /^Tap Share/, /^Scroll down and tap Add to Home Screen/],
-  ["Safari 27 on an iPad", "(Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15", /^Tap Share/, /^Tap View More, then Add to Home Screen/],
-  ["Chrome on an iPhone", "(iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/143.0.7499.92 Mobile/15E148 Safari/604.1", /^Tap Share/, /^Scroll down and tap Add to Home Screen/],
+const VIEW_MORE = "Tap View More, then Add to Home Screen.", SCROLL_DOWN = "Scroll down and tap Add to Home Screen.";
+for (const [name, agent, ...steps] of [
+  ["Safari 27 on an iPhone", "(iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1", "Tap the three lines to the left of the web address.", "In the menu, tap Share.", VIEW_MORE],
+  ["Safari 26 on an iPhone", "(iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1", "Tap the three dots by the web address, unless you can already see Safari’s own Share button.", "In the menu, tap Share.", VIEW_MORE],
+  ["Safari 18 on an iPhone", "(iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1", "Tap Safari’s own Share button.", SCROLL_DOWN],
+  ["Safari 27 on an iPad", "(Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15", "Tap Safari’s own Share button.", VIEW_MORE],
+  ["Chrome on an iPhone", "(iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/143.0.7499.92 Mobile/15E148 Safari/604.1", "Tap your browser’s own Share button.", SCROLL_DOWN],
 ] as const) {
   test(`the install icon says what to tap: ${name}`, async ({ browser, baseURL }) => {
     const page = await browser.newPage({ baseURL, userAgent: `Mozilla/5.0 ${agent}`, viewport: { width: 390, height: 664 } });
@@ -1362,8 +1363,7 @@ for (const [name, agent, first, last] of [
     await page.goto("/");
     const icon = page.getByRole("button", { name: "Install the app" }), card = page.getByRole("dialog", { name: "Add this to your home screen" });
     await icon.click();
-    await expect(card.getByRole("listitem").first()).toHaveText(first);
-    await expect(card.getByRole("listitem").last()).toHaveText(last);
+    await expect(card.getByRole("listitem")).toHaveText(steps);
     await card.getByRole("button", { name: "Done" }).click();
     await expect(card).toHaveCount(0);
     // A tap on the words leaves the card open, and one beside it closes it.
