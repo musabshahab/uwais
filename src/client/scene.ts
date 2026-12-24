@@ -67,11 +67,13 @@ export class Scene {
     const hero = box(".hero")!, land = box("#land")!, next = box(".next")!, day = box(".day")!, back = box(".acts");
     if (!hero.width) return;
     const { tv } = this, small = !tv && innerWidth <= 760;
-    const h = land.top - hero.top;
+    // On a phone the times stand in the sky, which then goes down to a strip of ground at the foot of the screen: see site.css.
+    const ground = parseFloat(getComputedStyle(document.querySelector(".hero")!).getPropertyValue("--ground")), inSky = ground >= 0;
+    const h = inSky ? hero.height - ground : land.top - hero.top;
     // On a phone the date stands above the headline. What doesn’t count is -Infinity and not 0, because the page may be scrolled.
     const dayBottom = small ? -Infinity : day.bottom - (tv ? 0 : 40), backBottom = back?.height ? back.bottom : -Infinity;
     const townHeight = hero.width < 900 ? 88 : (hero.width * 160) / 2200;
-    const text = Math.max(next.bottom, backBottom, dayBottom) - hero.top;
+    const text = Math.max(next.bottom, backBottom, dayBottom, inSky ? land.bottom : -Infinity) - hero.top;
     const wide = tv && hero.width > hero.height, usual = SUN * (wide ? Math.min(hero.width, hero.height * 1.78) / 1400 : tv ? hero.width / 800 : small ? 0.86 : 1);
     // On an upright TV that is nearly square there is little sky under the words, and the sun is smaller so that it fits there:
     // from a radius below the hills it goes up by at least 1.7, and its middle stays 1.5 away from the words. See draw().
@@ -90,10 +92,10 @@ export class Scene {
     this.starsKey = this.pillarKey = "";
   }
 
-  /** Where the words over the sky are, as left, right, top and bottom of every line. Hidden ones are nowhere. */
+  /** Where the words over the sky are, as left, right, top and bottom of every line. Hidden ones are nowhere. The times are one block, which only stands in the sky on phones. */
   private wordsAt(): Lines {
     const hero = document.querySelector(".hero")!.getBoundingClientRect(), range = document.createRange();
-    return Array.from(document.querySelectorAll(".bar a, .clock, h1 span, #when, #back, #share, .day p, #moon, .step button"), (el) => {
+    return Array.from(document.querySelectorAll(".bar a, .clock, h1 span, #when, #back, #share, .day p, #moon, .step button, #times"), (el) => {
       range.selectNodeContents(el);
       const r = (el.matches("p, span") ? range : el).getBoundingClientRect(), left = r.left - hero.left, right = r.right - hero.left;
       // The countdown gets shorter and longer all day, so it has the room of its longest line.
@@ -172,7 +174,8 @@ export class Scene {
     pillar.hidden = on == null;
     if (on == null) return;
     const land = $("land").getBoundingClientRect(), top = column("hd", on).getBoundingClientRect(), bottom = column("ja", on).getBoundingClientRect();
-    pillar.style.width = `${top.width}px`;
+    // In a column the three stand under each other, and on a phone beside each other.
+    pillar.style.width = `${bottom.right - top.left}px`;
     pillar.style.height = `${bottom.bottom - top.top}px`;
     pillar.style.transform = `translate(${top.left - land.left}px,${top.top - land.top}px)`;
   }
