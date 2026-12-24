@@ -189,16 +189,7 @@ for (const [name, path, viewport] of [
   });
 }
 
-for (const [name, path, change] of [
-  ["the home page", "/", async (page: Page) => {
-    await page.getByRole("button", { name: "Day after" }).click();
-    await expect(page.getByRole("button", { name: "Back to today" })).toBeVisible();
-  }],
-  ["the TV", "/tv", async (page: Page) => {
-    await page.clock.fastForward("00:10:00");
-    await expect.poll(() => words(page)).toMatch(/^Fajr Jama’ah in /);
-  }],
-] as const) {
+for (const [name, path] of [["the home page", "/"], ["the TV", "/tv"]] as const) {
   test(`no star stands behind the words on ${name}, also when these change`, async ({ page }) => {
     /** The stars' brightest point in the whole sky, and behind the words, from 0 to 255. */
     const stars = () => page.evaluate(() => {
@@ -218,7 +209,12 @@ for (const [name, path, change] of [
     const isha = await stars();
     expect(isha.sky).toBeGreaterThan(100);
     expect(isha.words).toBe(0);
-    await change(page);
+    await page.clock.fastForward("00:10:00");
+    await expect.poll(() => words(page)).toMatch(/^Fajr Jama’ah in /);
+    await expect.poll(async () => (await stars()).words).toBe(0);
+    if (path === "/tv") return;
+    await page.getByRole("button", { name: "Day after" }).click();
+    await expect(page.getByRole("button", { name: "Back to today" })).toBeVisible();
     await expect.poll(async () => (await stars()).words).toBe(0);
   });
 }
