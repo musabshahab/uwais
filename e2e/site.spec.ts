@@ -107,7 +107,9 @@ const sunAt = (page: Page): Promise<Sun> => page.evaluate(() => {
   // Out of sight at night, wherever it stands.
   const light = Number(getComputedStyle(document.getElementById("disc")!).opacity);
   const x = sun.left + sun.width / 2, y = sun.top + sun.height / 2, range = document.createRange();
-  const gaps = Array.from(document.querySelectorAll("h1 span, #when, .day p, .clock, #moon, .step button"), (el) => {
+  // On a phone the times stand in the sky too.
+  const times = document.getElementById("times")!.getBoundingClientRect().bottom < sky.bottom ? ", #times" : "";
+  const gaps = Array.from(document.querySelectorAll(`h1 span, #when, .day p, .clock, #moon, .step button${times}`), (el) => {
     range.selectNodeContents(el);
     const r = (el.matches("p, span") ? range : el).getBoundingClientRect();
     return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)) - sun.width / 2;
@@ -130,6 +132,7 @@ async function openToJump(page: Page, path: string, time: string): Promise<(time
 for (const [name, path, viewport] of [
   ["on a computer", "/", { width: 1440, height: 860 }],
   ["on a phone", "/", { width: 390, height: 844 }],
+  ["on a small phone", "/", { width: 360, height: 640 }],
   ["on the TV", "/tv", { width: 1920, height: 1080 }],
   ["on an upright TV", "/tv", { width: 1080, height: 1920 }],
   ["on an upright TV that is nearly square", "/tv", { width: 1024, height: 1280 }],
@@ -157,10 +160,11 @@ test("the sun keeps its size on another day, in a low window too", async ({ page
   expect(await size()).toBeCloseTo(before, 1);
 });
 
-for (const [name, path, viewport] of [
-  ["on a computer", "/", { width: 1440, height: 860 }],
-  ["on a phone", "/", { width: 390, height: 844 }],
-  ["on the TV", "/tv", { width: 1920, height: 1080 }],
+for (const [name, path, viewport, higher] of [
+  ["on a computer", "/", { width: 1440, height: 860 }, 0.12],
+  // There is less sky under the times, so the arcs are flatter.
+  ["on a phone", "/", { width: 390, height: 844 }, 0.05],
+  ["on the TV", "/tv", { width: 1920, height: 1080 }, 0.12],
 ] as const) {
   test(`the sun comes up on the left at sunrise and is gone on the right at Maghrib, on a bigger arc in summer, ${name}`, async ({ page }) => {
     await page.setViewportSize(viewport);
@@ -185,9 +189,19 @@ for (const [name, path, viewport] of [
       tops.push(top.y);
     }
     expect(starts[1]).toBeLessThan(starts[0]! - 0.03);
-    expect(tops[1]).toBeLessThan(tops[0]! - 0.12);
+    expect(tops[1]).toBeLessThan(tops[0]! - higher);
   });
 }
+
+test("on a short phone the sun comes clear of the hills in winter too", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  const at = await openToJump(page, "/", "2026-12-24T09:00:00Z");
+  for (const time of ["2026-12-24T12:05:00Z", "2027-01-14T12:12:00Z"]) {
+    const { shows, clear } = await at(time);
+    expect(shows, time).toBeGreaterThan(0.6);
+    expect(clear, time).toBeGreaterThan(8);
+  }
+});
 
 for (const [name, path] of [["the home page", "/"], ["the TV", "/tv"]] as const) {
   test(`no star stands behind the words on ${name}, also when these change`, async ({ page }) => {
@@ -614,10 +628,79 @@ test("on a small phone another day’s times fit on the screen too, and the sun 
   expect(await words(page)).toMatch(/^Dhuhr Jama’ah in /);
 });
 
-test("on phones the names of the rows stand inside the mark when that is on Fajr", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+for (const [width, height] of [[320, 568], [360, 640], [375, 667], [384, 760], [390, 844], [430, 932], [600, 800]] as const) {
+  test(`on a phone of ${width} by ${height} every prayer has a line in the sky, and nothing touches`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    // Before Fajr, on a Friday before Jumu’ah, and after Isha has begun.
+    for (const [time, on] of [["2027-01-14T01:00:00Z", 0], ["2027-01-15T11:00:00Z", 2], ["2027-01-15T18:30:00Z", 5]] as const) {
+      if (page.url() === "about:blank") await openAt(page, "/", time);
+      else await page.clock.fastForward(Date.parse(time) - (await page.evaluate(() => Date.now())));
+      await expect(page.locator("#times .hd.on")).toHaveAttribute("data-i", String(on));
+      await page.waitForTimeout(700);
+      const seen = await page.evaluate(() => {
+        const range = document.createRange(), box = (e: Element): DOMRect => (range.selectNodeContents(e), range.getBoundingClientRect());
+        const cell = (kind: string, i: number): Element => document.querySelector(`#times .${kind}[data-i="${i}"]`)!;
+        const mark = document.getElementById("pillar")!.getBoundingClientRect(), town = document.querySelector("#town")!.getBoundingClientRect();
+        const lines = [0, 1, 2, 3, 4, 5].map((i) => {
+          const [name, begins, jamaah] = ["hd", "be", "ja"].map((kind) => box(cell(kind, i))) as [DOMRect, DOMRect, DOMRect];
+          const { top, bottom } = cell("hd", i).getBoundingClientRect();
+          return { top, bottom, left: name.left, gaps: [begins.left - name.right, ...(i === 1 ? [] : [jamaah.left - begins.right])], ends: [begins.right, ...(i === 1 ? [] : [jamaah.right])] };
+        });
+        const words = [...document.querySelectorAll("#times .on")].map(box);
+        return {
+          lines, wide: innerWidth, sky: town.top - lines[5]!.bottom,
+          titles: [...document.querySelectorAll("#times [role=rowheader]:not(.e)")].map((e) => box(e).right),
+          around: Math.min(...words.flatMap((r) => [r.left - mark.left, mark.right - r.right, r.top - mark.top + 3, mark.bottom - r.bottom + 3])),
+          whenLines: Math.round(document.getElementById("when")!.getBoundingClientRect().height / parseFloat(getComputedStyle(document.getElementById("when")!).lineHeight)),
+          below: document.querySelector('#times .ja[data-i="5"]')!.getBoundingClientRect().bottom - innerHeight,
+        };
+      });
+      seen.lines.slice(1).forEach(({ top }, i) => expect(top, "one under the other").toBeGreaterThan(seen.lines[i]!.bottom - 1));
+      expect(Math.min(...seen.lines.flatMap(({ gaps }) => gaps)), "between a name and its times").toBeGreaterThan(12);
+      for (const { ends } of seen.lines) ends.forEach((end, k) => expect(Math.abs(end - seen.titles[k]!), "under their titles").toBeLessThan(2));
+      expect(Math.min(...seen.lines.map(({ left }) => left)), "clear of the edge").toBeGreaterThan(14);
+      expect(seen.around, "inside the mark").toBeGreaterThan(0);
+      expect(seen.below, "all on the first screen").toBeLessThanOrEqual(0);
+      expect(seen.whenLines, "the line under the countdown").toBe(1);
+      expect(seen.sky, "sky under the last line").toBeGreaterThan(8);
+    }
+  });
+}
+
+test("on a narrow phone the sun stays under the times when another day’s date needs one more line", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await openAt(page, "/", "2027-08-02T12:10:00Z");
+  const high = (): Promise<number> => page.locator(".day").evaluate((e) => e.getBoundingClientRect().height), before = await high();
+  for (let day = 0; day < 3; day++) {
+    // It settles after the day has changed.
+    await expect.poll(async () => (await sunAt(page)).clear).toBeGreaterThan(8);
+    await page.getByRole("button", { name: "Day after" }).click();
+  }
+  expect(await high(), "a date that needs more lines").toBeGreaterThan(before + 10);
+});
+
+test("on a phone the titles stand apart on a day without times, and under the button where there is no room beside it", async ({ page }) => {
+  const words = (): Promise<{ left: number; right: number; top: number }[]> => page.locator("#times [role=rowheader]:not(.e)").evaluateAll((titles) => titles.map((e) => {
+    const range = document.createRange();
+    range.selectNodeContents(e);
+    const { left, right, top } = range.getBoundingClientRect();
+    return { left, right, top };
+  }));
+  await page.setViewportSize({ width: 390, height: 664 });
+  await openAt(page, "/?date=2028-02-02", "2027-01-14T01:00:00Z");
+  await expect(page.locator("#when")).toContainText("no times");
+  const [begins, jamaah] = await words();
+  expect(jamaah!.left - begins!.right).toBeGreaterThan(30);
+  // A folded phone.
+  await page.setViewportSize({ width: 280, height: 653 });
+  const back = (await page.getByRole("button", { name: "Back to today" }).boundingBox())!;
+  for (const { top } of await words()) expect(top).toBeGreaterThan(back.y + back.height);
+});
+
+test("on an unfolded phone the names of the rows stand inside the mark when that is on Fajr", async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 844 });
   await openAt(page, "/", "2027-01-14T01:00:00Z");
-  for (const width of [320, 360, 390, 430]) {
+  for (const width of [601, 700, 760]) {
     await page.setViewportSize({ width, height: 844 });
     await expect.poll(async () => Math.round((await page.locator("#pillar").boundingBox())!.width), `the mark at ${width}`).toBe(Math.round((width - 24) / 6));
     const room = await page.evaluate(() => {
@@ -1310,6 +1393,8 @@ test.describe("on a phone", () => {
   test("the Share button hands the phone the address of the site", async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(navigator, "share", { value: async (data: object) => void (document.title = JSON.stringify(data)) }));
     await openAt(page, "/?date=2027-01-20", "2027-01-14T11:00:00Z");
+    // Upright phones have the way back to today in its place, but an unfolded one has room for both.
+    await page.setViewportSize({ width: 700, height: 780 });
     const share = page.getByRole("button", { name: "Share" }), { origin } = new URL(page.url());
     await share.click();
     // Another day than today is still the plain home page.
@@ -1396,20 +1481,27 @@ test.describe("on a phone", () => {
     }
   });
 
-  test("the Share button stands under the countdown, beside the way back to today, and above the roofs", async ({ page }) => {
-    await openAt(page, "/?date=2027-06-20", "2027-06-21T12:00:00Z");
+  test("the Share button stands under the countdown, beside the titles of the columns, and the way back to today in its place", async ({ page }) => {
+    await openAt(page, "/", "2027-06-21T12:00:00Z");
     const share = page.getByRole("button", { name: "Share" }), back = page.getByRole("button", { name: "Back to today" });
-    for (const [width, height] of [[320, 568], [360, 640], [390, 664], [390, 780], [430, 932]] as const) {
+    for (const [width, height] of [[320, 568], [320, 900], [344, 882], [360, 640], [390, 664], [390, 780], [430, 932], [600, 800]] as const) {
       await page.setViewportSize({ width, height });
-      const [when, town, left, right] = await Promise.all([page.locator("#when"), page.locator("#town"), back, share].map(async (e) => (await e.boundingBox())!));
-      expect(right!.x, `${width} px`).toBeGreaterThan(left!.x + left!.width);
-      expect(right!.x + right!.width, `${width} px`).toBeLessThan(width);
-      expect(right!.y, `${width} px`).toBeGreaterThanOrEqual(when!.y + when!.height);
-      expect(right!.y + right!.height, `${width} px`).toBeLessThan(town!.y + town!.height / 2);
+      const fits = async (button: Locator): Promise<void> => {
+        await expect(button).toBeInViewport({ ratio: 1 });
+        const [when, fajr, box] = await Promise.all([page.locator("#when"), page.locator('.hd[data-i="0"] span'), button].map(async (e) => (await e.boundingBox())!));
+        expect(box!.y, `${width} px, under the countdown`).toBeGreaterThanOrEqual(when!.y + when!.height);
+        // The words and not their column, which is as wide as the longest time.
+        const words = await page.locator("#times [role=rowheader]").nth(1).evaluate((e) => { const range = document.createRange(); range.selectNodeContents(e); return range.getBoundingClientRect().left; });
+        expect(words - box!.x - box!.width, `${width} px, beside the title`).toBeGreaterThan(4);
+        expect(box!.y + box!.height, `${width} px, over the names`).toBeLessThan(fajr!.y + 1);
+      };
+      await expect(back).toBeHidden();
+      await fits(share);
+      await page.getByRole("button", { name: "Day before" }).click();
+      await fits(back);
+      await expect(share).toBeHidden();
+      await back.click();
     }
-    await back.click();
-    await expect(back).toBeHidden();
-    await expect(share).toBeInViewport({ ratio: 1 });
   });
 });
 

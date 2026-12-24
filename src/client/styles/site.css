@@ -490,6 +490,77 @@ p.mnew > b { margin-right: 18px; }
   .times .ja { font-size: 19px; }
 }
 
+/* ---------- the times in the sky, on phones ---------- */
+
+/* On a phone the times don't stand on the land but in the sky, one prayer to a line under the countdown, and the town
+   stands at the foot of the screen. The words over the sky are white at every hour, so nothing here takes the colours
+   of the land. */
+@media screen and (max-width: 600px) {
+  .hero {
+    /* The strip that the town stands on. That it is here at all tells scene.ts that the times are in the sky. */
+    --ground: 14px;
+    --line: 46px; --name: 24px; --begins: 26px; --jamaah: 34px;
+    /* How far the mark is from the edges of the screen. */
+    --out: 8px;
+    /* Never less than this of open sky and town under the times. */
+    grid-template-rows: auto auto auto minmax(112px, 1fr);
+  }
+  .hero::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: var(--ground); background: var(--near); }
+
+  /* Short enough for one line on Fridays too. */
+  .when { font-size: clamp(16px, 5vw, 20px); }
+  .say { position: relative; z-index: 2; }
+  /* Beside the titles of the columns, where the button takes no room from the times. There is only room for one. */
+  .next { position: relative; }
+  .acts { position: absolute; left: 0; top: 100%; width: max-content; }
+  .acts > * { margin-top: 12px; }
+  #back:not([hidden]) + #share { display: none; }
+
+  .land { grid-row: 3; padding: 12px var(--out) 0; background: none; color: #fff; }
+  /* Keeps the sky as dark behind the last times as it is behind the countdown. It begins far up, where nobody sees it begin, and ends above the sun. */
+  .land::before {
+    content: ""; position: absolute; left: 0; right: 0; top: -270px; bottom: -28px; pointer-events: none;
+    background: linear-gradient(#0a143c00, #0a143c4d calc(100% - 50px), #0a143c42 calc(100% - 34px), #0a143c14 calc(100% - 13px), #0a143c00);
+  }
+  #pillar { background: #ffffff24; border-radius: 14px; }
+
+  .times { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-rows: 52px var(--line) calc(var(--line) - 6px) repeat(4, var(--line)); text-align: right; }
+  .times .c {
+    display: flex; align-items: center; justify-content: flex-end; font-size: var(--size); line-height: 1;
+    /* Everything stands on the same line as the large figures, which are in the middle. The factors are the font's own. */
+    padding: calc(var(--jamaah) * .67 - var(--size) * .76) 0 0;
+  }
+  .times .hd { --size: var(--name); grid-column: 1; justify-content: flex-start; padding-left: calc(var(--pad) - var(--out)); }
+  .times .be { --size: var(--begins); grid-column: 2; }
+  .times .ja { --size: var(--jamaah); grid-column: 3; padding: 0 calc(var(--pad) - var(--out)) .09em clamp(32px, 10vw, 72px); }
+  .times [data-i="0"] { grid-row: 2; }
+  .times [data-i="1"] { grid-row: 3; }
+  .times [data-i="2"] { grid-row: 4; }
+  .times [data-i="3"] { grid-row: 5; }
+  .times [data-i="4"] { grid-row: 6; }
+  .times [data-i="5"] { grid-row: 7; }
+  .times .hd span { display: block; min-height: 0; font-size: inherit; }
+  .times .hd.on { font-weight: 700; }
+  /* Sunrise is not a prayer. */
+  .times .hd[data-i="1"] { --size: calc(var(--name) - 3px); font-weight: 400; }
+  .times .be[data-i="1"] { --size: calc(var(--begins) - 3px); }
+
+  .times [role=rowheader]:not(.e) { grid-row: 1; align-self: start; padding: 0; color: #fff; font-size: 17px; line-height: 44px; text-align: right; }
+  .times [role=row]:nth-child(2) [role=rowheader] { grid-column: 2; }
+  /* As far from the other title as the times are from theirs, also on a day without times. */
+  .times [role=row]:nth-child(3) [role=rowheader] { grid-column: 3; padding-left: clamp(32px, 10vw, 72px); padding-right: calc(var(--pad) - var(--out)); font-weight: 700; }
+  /* These share a line and have no room to grow when a phone enlarges the text by itself. */
+  .acts, .times [role=rowheader] { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+}
+/* No room for a button beside the titles: a folded phone, or a page made larger with the fingers. */
+@media screen and (max-width: 315px) { .acts { position: static; } }
+@media (max-width: 600px) and (min-height: 800px) { .hero { --line: 52px; --name: 26px; --begins: 28px; --jamaah: 37px; } }
+@media (max-width: 600px) and (max-height: 700px) { .hero { --line: 40px; --name: 21px; --begins: 23px; --jamaah: 29px; } }
+@media (max-width: 600px) and (max-height: 600px) { .hero { --line: 38px; } }
+@media (min-width: 480px) and (max-width: 600px) and (min-height: 760px) { .hero { --name: 28px; --begins: 30px; --jamaah: 38px; } }
+/* However tall, so that the titles stay clear of the button. */
+@media (max-width: 340px) { .hero { --name: 21px; --begins: 23px; --jamaah: 29px; } }
+
 /* ---------- paper ---------- */
 
 /* The month has a sheet of its own (paper.css). This is for the other pages, for a month without times, and for the month when no script runs. */
@@ -503,6 +574,11 @@ p.mnew > b { margin-right: 18px; }
   body { background: #fff; color: #000; }
   .bar nav, #share, .mnav, .months, .mhead #town, .mkey, footer .links { display: none !important; }
   .bar, .mhead { background: none; color: #000; }
+  /* The script has put these where they stand on the screen, which on phones has no columns: the town goes down to the times, and the mark has no place. */
+  #sky, .hero #town { grid-row: 1 / -2; }
+  #sky { bottom: 0; height: auto !important; }
+  .hero #town { top: auto !important; bottom: -1px; }
+  #pillar { display: none; }
   footer, footer b { color: #000; }
   /* A month still fits on one sheet, with the mosque's details, and in colour. Only here: the dark land of the other pages would be printed too, under black text. */
   [data-look] .bar, .mhead { padding: 0; }
