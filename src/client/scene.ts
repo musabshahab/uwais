@@ -32,8 +32,12 @@ export interface Frame {
   doorsOpen: boolean;
 }
 
+type Lines = [left: number, right: number, top: number, bottom: number][];
+
 /** Half the width of the sun as it is in the style sheet. */
 const SUN = 28;
+
+const between = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 export class Scene {
   /** Set while something else covers the page, so that the sky isn't painted for nothing. */
@@ -42,6 +46,7 @@ export class Scene {
   private shape: Shape | null = null;
   private sky: SkyFrame | null = null;
   private pillarKey = "";
+  private starsKey = "";
   private moonDay = NaN;
 
   private tv: boolean;
@@ -78,30 +83,35 @@ export class Scene {
     $("sky").style.height = `${h}px`;
     $("town").style.height = `${townHeight}px`;
     $("town").style.top = `${h - townHeight + 1}px`;
-    this.stars();
-    this.pillarKey = "";
+    this.starsKey = this.pillarKey = "";
   }
 
-  /** The words over the sky, line by line. The countdown keeps the room that its longest line needs. */
-  private wordsAt(): { left: number; right: number; top: number; bottom: number }[] {
+  /** Where the words over the sky are, as left, right, top and bottom of every line. */
+  private wordsAt(): Lines {
     const hero = document.querySelector(".hero")!.getBoundingClientRect(), range = document.createRange();
-    return [...document.querySelectorAll(".bar a, .clock, h1 span, #when, .day p, #moon, .step button")].map((el) => {
+    return Array.from(document.querySelectorAll(".bar a, .clock, h1 span, #when, .day p, #moon, .step button"), (el) => {
       range.selectNodeContents(el);
-      const r = (el.matches("p, span") ? range : el).getBoundingClientRect(), wide = el.id === "until" ? r.height * 2 : 0, right = el.closest(".tv .next");
-      return { left: r.left - hero.left - (right ? wide : 0), right: r.right - hero.left + (right ? 0 : wide), top: r.top - hero.top, bottom: r.bottom - hero.top };
+      const r = (el.matches("p, span") ? range : el).getBoundingClientRect(), left = r.left - hero.left, right = r.right - hero.left;
+      // The countdown gets shorter and longer all day, so it has the room of its longest line.
+      const wide = el.id === "until" ? r.height * 6.2 : 0, toRight = wide > 0 && getComputedStyle(el).textAlign === "right";
+      return [toRight ? Math.min(left, right - wide) : left, toRight ? right : Math.max(right, left + wide), r.top - hero.top, r.bottom - hero.top].map(Math.round) as Lines[number];
     });
   }
 
+  /** Draws the stars, and again when other words stand in front of them. */
   private stars(): void {
+    const words = this.wordsAt(), key = String(words);
+    if (key === this.starsKey) return;
+    this.starsKey = key;
     const { w, h } = this.shape!, canvas = $<HTMLCanvasElement>("stars"), ratio = Math.min(2, devicePixelRatio || 1);
     canvas.width = w * ratio;
     canvas.height = h * ratio;
-    const c = canvas.getContext("2d")!, roll = dice(11), words = this.wordsAt();
+    const c = canvas.getContext("2d")!, roll = dice(11);
     c.scale(ratio, ratio);
     for (let i = 0; i < (w * h) / 3600; i++) {
       const x = roll() * w, y = roll() ** 1.35 * h, size = 0.5 + roll() ** 6 * 1.1, bright = roll(), warm = roll() > 0.8;
       // None behind the words, where a star looks like a full stop.
-      if (words.some((k) => x > k.left - 8 && x < k.right + 8 && y > k.top - 4 && y < k.bottom + 4)) continue;
+      if (words.some(([left, right, top, bottom]) => x > left - 8 && x < right + 8 && y > top - 4 && y < bottom + 4)) continue;
       c.globalAlpha = (0.25 + bright * 0.6) * (1 - (y / h) * 0.75);
       c.fillStyle = warm ? "#ffe9cf" : "#eaf0ff";
       c.beginPath();
@@ -118,9 +128,10 @@ export class Scene {
     if (!s) return;
     this.pillar(on);
     this.moon(day.ms, p.height);
+    if (Number(p.css["--night"]) > 0) this.stars();
 
     /* the sun */
-    const { across, up } = onArc(day, m), size = sizeOfArc(day), height = p.height, between = (a: number, b: number, t: number): number => a + (b - a) * t;
+    const { across, up } = onArc(day, m), size = sizeOfArc(day), height = p.height;
     // In winter the sun comes up a little further in and stays low. In summer it goes from near one edge to near the other, up to the words.
     const inset = Math.max(s.sun * 1.3, s.w * between(0.13, 0.065, size)), sx = between(inset, s.w - inset, across);
     // At sunrise and at Maghrib its upper edge is just at the top of the hills.
