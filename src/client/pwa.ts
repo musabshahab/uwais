@@ -47,9 +47,11 @@ const PLUS = icon("M7.5 3.5h9a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4h-9a4 4 0 0 1-4-4v-9a
 function steps(agent: string): string {
   // The number of the system itself has stood still since version 18. Browsers other than Safari don't give this one.
   const safari = Number(/ Version\/(\d+)/.exec(agent)?.[1] ?? 0), phone = agent.includes("iPhone");
-  const list = [[SHARE, "Tap <b>Share</b>."], [PLUS, `${safari >= 26 ? "Tap <b>View More</b>, then" : "Scroll down and tap"} <b>Add to Home Screen</b>.`]];
+  // The home page has a Share button of its own, so this says where the right one is.
+  const share = phone && safari >= 26 ? "In the menu, tap <b>Share</b>." : `Tap ${safari ? "Safari" : "your browser"}’s own <b>Share</b> button.`;
+  const list = [[SHARE, share], [PLUS, `${safari >= 26 ? "Tap <b>View More</b>, then" : "Scroll down and tap"} <b>Add to Home Screen</b>.`]];
   if (phone && safari >= 27) list.unshift([LINES, "Tap the three lines to the left of the web address."]);
-  else if (phone && safari === 26) list.unshift([DOTS, "Tap the three dots by the web address, unless you can already see Share."]);
+  else if (phone && safari === 26) list.unshift([DOTS, "Tap the three dots by the web address, unless you can already see Safari’s own Share button."]);
   // It hides them as the page is scrolled, and the button that opens this is at the bottom.
   const hidden = phone && safari ? "<p>If Safari’s buttons are hidden, tap the web address first.</p>" : "";
   return `${hidden}<ol>${list.map(([picture, words]) => `<li>${picture}<span>${words}</span></li>`).join("")}</ol>`;
