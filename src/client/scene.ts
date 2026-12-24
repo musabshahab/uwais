@@ -142,7 +142,8 @@ export class Scene {
     const inset = Math.max(s.sun * 1.3, s.w * between(0.13, 0.065, size)), sx = between(inset, s.w - inset, across);
     // At sunrise and at Maghrib its upper edge is just at the top of the hills.
     const [rising, setting] = [inset, s.w - inset].map((x) => s.h - hillsAt(x, s.w, s.town) + s.sun) as [number, number], from = between(rising, setting, across);
-    const sy = from - Math.max(s.sun * 1.7, from - s.top) * between(0.5, 1, size) * up;
+    // Where there is little sky it still comes clear of the hills, in winter too.
+    const sy = from - Math.max(s.sun * 1.7, (from - s.top) * between(0.5, 1, size)) * up;
     const disc = $("disc").style;
     disc.transform = `translate(${sx}px,${Math.min(sy, s.h + s.sun * 2)}px) scale(${s.sun / SUN})`;
     disc.opacity = height > -5 ? "1" : "0";

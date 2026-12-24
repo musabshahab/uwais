@@ -193,6 +193,16 @@ for (const [name, path, viewport, higher] of [
   });
 }
 
+test("on a short phone the sun comes clear of the hills in winter too", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  const at = await openToJump(page, "/", "2026-12-24T09:00:00Z");
+  for (const time of ["2026-12-24T12:05:00Z", "2027-01-14T12:12:00Z"]) {
+    const { shows, clear } = await at(time);
+    expect(shows, time).toBeGreaterThan(0.6);
+    expect(clear, time).toBeGreaterThan(8);
+  }
+});
+
 for (const [name, path] of [["the home page", "/"], ["the TV", "/tv"]] as const) {
   test(`no star stands behind the words on ${name}, also when these change`, async ({ page }) => {
     /** The stars' brightest point in the whole sky, and behind the words, from 0 to 255. */
